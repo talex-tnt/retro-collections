@@ -8,6 +8,7 @@ import {
 } from '../api/firestore/firestoreApi';
 
 import { AVAILABLE_TAG_IMAGES, TAG_COLOR_PAIRS } from '../assets/tags';
+import BodyPortal from '../components/BodyPortal';
 
 interface TagsPageProps {
   user?: { uid: string } | null;
@@ -253,91 +254,95 @@ export default function TagsPage({ user }: TagsPageProps) {
 
       {/* POPUP IMAGE PICKER DIALOG */}
       {activeImagePickerTagId && (
-        <div
-          className="modal modal-open items-center justify-center"
-          role="dialog"
-        >
-          <div className="modal-box max-w-md bg-base-100 border border-base-300 shadow-2xl p-4 md:p-6 mx-4">
-            <h3 className="font-bold text-lg mb-1">
-              Select Icon for{' '}
-              <span className="badge badge-neutral font-mono">
-                {activeImagePickerTagId}
-              </span>
-            </h3>
-            <p className="text-xs text-base-content/60 mb-4">
-              Choose an icon from your application static directory assets.
-            </p>
-
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-72 overflow-y-auto p-1 mb-6">
-              <button
-                type="button"
-                className={`btn btn-sm h-12 text-xs font-normal shrink-0 ${
-                  !selectedTagImageUrl ? 'btn-neutral' : 'btn-outline btn-ghost'
-                }`}
-                onClick={() => {
-                  handleImageChange(
-                    activeImagePickerTagId,
-                    null,
-                    selectedTagStyle
-                  );
-                }}
-              >
-                None
-              </button>
-
-              {AVAILABLE_TAG_IMAGES.map((img) => {
-                const isSelected = selectedTagImageUrl === img.path;
-                const absoluteImagePath = `${import.meta.env.BASE_URL.replace(/\/$/, '')}${img.path}`;
-                return (
-                  <button
-                    key={img.id}
-                    type="button"
-                    className={`btn btn-sm h-12 p-1.5 flex flex-col items-center justify-center gap-0.5 relative overflow-hidden group shrink-0 ${
-                      isSelected
-                        ? 'btn-primary border-primary'
-                        : 'btn-outline btn-ghost bg-base-200/30 border-base-300 hover:bg-base-300'
-                    }`}
-                    title={img.label}
-                    onClick={() => {
-                      handleImageChange(
-                        activeImagePickerTagId,
-                        absoluteImagePath,
-                        selectedTagStyle
-                      );
-                    }}
-                  >
-                    <div className="w-full flex items-center justify-center bg-transparent">
-                      <img
-                        src={absoluteImagePath}
-                        alt={img.label}
-                        className={`max-w-full max-h-full object-contain mix-blend-lighten pointer-events-none ${
-                          img?.bgColor ? img?.bgColor : 'bg-transparent'
-                        }`}
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = 'none';
-                        }}
-                      />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="modal-action mt-0">
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost border border-base-300 w-full font-semibold"
-                onClick={() => setActiveImagePickerTagId(null)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
+        <BodyPortal>
           <div
-            className="modal-backdrop fixed inset-0 bg-black/60 backdrop-blur-xs"
-            onClick={() => setActiveImagePickerTagId(null)}
-          ></div>
-        </div>
+            className="modal modal-open items-center justify-center"
+            role="dialog"
+          >
+            <div className="modal-box max-w-md bg-base-100 border border-base-300 shadow-2xl p-4 md:p-6 mx-4">
+              <h3 className="font-bold text-lg mb-1">
+                Select Icon for{' '}
+                <span className="badge badge-neutral font-mono">
+                  {activeImagePickerTagId}
+                </span>
+              </h3>
+              <p className="text-xs text-base-content/60 mb-4">
+                Choose an icon from your application static directory assets.
+              </p>
+
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-72 overflow-y-auto p-1 mb-6">
+                <button
+                  type="button"
+                  className={`btn btn-sm h-12 text-xs font-normal shrink-0 ${
+                    !selectedTagImageUrl
+                      ? 'btn-neutral'
+                      : 'btn-outline btn-ghost'
+                  }`}
+                  onClick={() => {
+                    handleImageChange(
+                      activeImagePickerTagId,
+                      null,
+                      selectedTagStyle
+                    );
+                  }}
+                >
+                  None
+                </button>
+
+                {AVAILABLE_TAG_IMAGES.map((img) => {
+                  const isSelected = selectedTagImageUrl === img.path;
+                  const absoluteImagePath = `${import.meta.env.BASE_URL.replace(/\/$/, '')}${img.path}`;
+                  return (
+                    <button
+                      key={img.id}
+                      type="button"
+                      className={`btn btn-sm h-12 p-1.5 flex flex-col items-center justify-center gap-0.5 relative overflow-hidden group shrink-0 ${
+                        isSelected
+                          ? 'btn-primary border-primary'
+                          : 'btn-outline btn-ghost bg-base-200/30 border-base-300 hover:bg-base-300'
+                      }`}
+                      title={img.label}
+                      onClick={() => {
+                        handleImageChange(
+                          activeImagePickerTagId,
+                          absoluteImagePath,
+                          selectedTagStyle
+                        );
+                      }}
+                    >
+                      <div className="w-full flex items-center justify-center bg-transparent">
+                        <img
+                          src={absoluteImagePath}
+                          alt={img.label}
+                          className={`max-w-full max-h-full object-contain mix-blend-lighten pointer-events-none ${
+                            img?.bgColor ? img?.bgColor : 'bg-transparent'
+                          }`}
+                          onError={(e) => {
+                            (e.target as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="modal-action mt-0">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost border border-base-300 w-full font-semibold"
+                  onClick={() => setActiveImagePickerTagId(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <div
+              className="modal-backdrop fixed inset-0 bg-black/60 backdrop-blur-xs"
+              onClick={() => setActiveImagePickerTagId(null)}
+            ></div>
+          </div>
+        </BodyPortal>
       )}
     </div>
   );

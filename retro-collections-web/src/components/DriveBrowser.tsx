@@ -30,6 +30,7 @@ import {
   FiX,
   FiFolderPlus,
 } from 'react-icons/fi';
+import BodyPortal from './BodyPortal';
 
 type DriveNode = {
   id: string;
@@ -1406,37 +1407,39 @@ const DriveBrowser = ({
         )}
 
         {fullscreenImage && (
-          <div
-            className="fixed inset-0 z-[110050] bg-black/90 flex items-center justify-center p-4"
-            onClick={() => setFullscreenImage(null)}
-          >
-            <button
-              type="button"
-              className="btn btn-circle btn-sm btn-ghost fixed right-3 top-3 z-[110060]"
-              onClick={() => setFullscreenImage(null)}
-              aria-label="Close fullscreen image"
-              title="Close"
-            >
-              ✕
-            </button>
+          <BodyPortal>
             <div
-              className="max-h-[95vh] max-w-[95vw]"
-              onClick={(event) => event.stopPropagation()}
+              className="fixed inset-0 z-[110050] bg-black/90 flex items-center justify-center p-4"
+              onClick={() => setFullscreenImage(null)}
             >
-              <DriveImage
-                fileId={fullscreenImage.id}
-                name={fullscreenImage.name}
-                style={{
-                  width: 'auto',
-                  height: 'auto',
-                  maxWidth: '95vw',
-                  maxHeight: '95vh',
-                  objectFit: 'contain',
-                  borderRadius: 12,
-                }}
-              />
+              <button
+                type="button"
+                className="btn btn-circle btn-sm btn-ghost fixed right-3 top-3 z-[110060]"
+                onClick={() => setFullscreenImage(null)}
+                aria-label="Close fullscreen image"
+                title="Close"
+              >
+                ✕
+              </button>
+              <div
+                className="max-h-[95vh] max-w-[95vw]"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <DriveImage
+                  fileId={fullscreenImage.id}
+                  name={fullscreenImage.name}
+                  style={{
+                    width: 'auto',
+                    height: 'auto',
+                    maxWidth: '95vw',
+                    maxHeight: '95vh',
+                    objectFit: 'contain',
+                    borderRadius: 12,
+                  }}
+                />
+              </div>
             </div>
-          </div>
+          </BodyPortal>
         )}
       </div>
     </div>

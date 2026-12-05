@@ -3,6 +3,7 @@ import { FiDownload, FiFolder } from 'react-icons/fi';
 import { useUploadFileToFolderMutation } from '../api/google-drive/googleDriveWriteApi';
 import type { FolderType } from '../api/firestore/types/shared';
 import DriveFolderModal from './DriveFolderModal';
+import BodyPortal from './BodyPortal';
 
 type ExportFormat = 'json' | 'csv';
 type ExportScope = 'visible' | 'all';
@@ -101,7 +102,9 @@ function ExportListButton({
   const [selectedFields, setSelectedFields] = useState<string[]>([]);
   const [fileName, setFileName] = useState('');
   const [destination, setDestination] = useState<ExportDestination>('download');
-  const [selectedFolder, setSelectedFolder] = useState<FolderType | undefined>();
+  const [selectedFolder, setSelectedFolder] = useState<
+    FolderType | undefined
+  >();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -238,7 +241,10 @@ function ExportListButton({
       format === 'json' ? 'application/json' : 'text/csv;charset=utf-8';
 
     if (destination === 'download') {
-      handleDownload(new Blob([content], { type: mimeType }), nameWithExtension);
+      handleDownload(
+        new Blob([content], { type: mimeType }),
+        nameWithExtension
+      );
       setSuccessMessage('Export downloaded.');
       return;
     }
@@ -269,165 +275,181 @@ function ExportListButton({
       </button>
 
       {isOpen ? (
-        <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-2xl rounded-xl border border-base-300 bg-base-100 shadow-xl">
-            <div className="flex items-center justify-between border-b border-base-300 px-4 py-3">
-              <h3 className="text-lg font-semibold">Export {entityLabel}</h3>
-              <button className="btn btn-sm btn-circle" onClick={() => setIsOpen(false)}>
-                x
-              </button>
-            </div>
-
-            <div className="space-y-4 p-4">
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="form-control">
-                  <span className="label-text text-xs uppercase opacity-70">
-                    Output format
-                  </span>
-                  <div className="join mt-1">
-                    <button
-                      type="button"
-                      className={`btn btn-sm join-item ${format === 'json' ? 'btn-primary' : ''}`}
-                      onClick={() => setFormat('json')}
-                    >
-                      JSON
-                    </button>
-                    <button
-                      type="button"
-                      className={`btn btn-sm join-item ${format === 'csv' ? 'btn-primary' : ''}`}
-                      onClick={() => setFormat('csv')}
-                    >
-                      CSV
-                    </button>
-                  </div>
-                </label>
-
-                <label className="form-control">
-                  <span className="label-text text-xs uppercase opacity-70">
-                    Scope
-                  </span>
-                  <div className="join mt-1">
-                    <button
-                      type="button"
-                      className={`btn btn-sm join-item ${scope === 'visible' ? 'btn-primary' : ''}`}
-                      onClick={() => setScope('visible')}
-                    >
-                      Visible ({visibleRows.length})
-                    </button>
-                    <button
-                      type="button"
-                      className={`btn btn-sm join-item ${scope === 'all' ? 'btn-primary' : ''}`}
-                      onClick={() => setScope('all')}
-                    >
-                      Entire ({allScopeRows.length})
-                    </button>
-                  </div>
-                </label>
+        <BodyPortal>
+          <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/40 p-4">
+            <div className="w-full max-w-2xl rounded-xl border border-base-300 bg-base-100 shadow-xl">
+              <div className="flex items-center justify-between border-b border-base-300 px-4 py-3">
+                <h3 className="text-lg font-semibold">Export {entityLabel}</h3>
+                <button
+                  className="btn btn-sm btn-circle"
+                  onClick={() => setIsOpen(false)}
+                >
+                  x
+                </button>
               </div>
 
-              <label className="form-control">
-                <span className="label-text text-xs uppercase opacity-70">File name</span>
-                <input
-                  type="text"
-                  className="input input-bordered mt-1"
-                  value={fileName}
-                  onChange={(event) => setFileName(event.target.value)}
-                />
-                <span className="label-text-alt mt-1 opacity-70">
-                  Extension: .{format}
-                </span>
-              </label>
+              <div className="space-y-4 p-4">
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className="form-control">
+                    <span className="label-text text-xs uppercase opacity-70">
+                      Output format
+                    </span>
+                    <div className="join mt-1">
+                      <button
+                        type="button"
+                        className={`btn btn-sm join-item ${format === 'json' ? 'btn-primary' : ''}`}
+                        onClick={() => setFormat('json')}
+                      >
+                        JSON
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm join-item ${format === 'csv' ? 'btn-primary' : ''}`}
+                        onClick={() => setFormat('csv')}
+                      >
+                        CSV
+                      </button>
+                    </div>
+                  </label>
 
-              <div className="rounded-lg border border-base-300 p-3">
-                <label className="flex items-center gap-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    className="checkbox checkbox-sm"
-                    checked={exportAllFields}
-                    onChange={(event) => setExportAllFields(event.target.checked)}
-                  />
-                  Export all fields
-                </label>
-
-                {!exportAllFields ? (
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    {availableFields.map((field) => (
-                      <label key={field} className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          className="checkbox checkbox-sm"
-                          checked={selectedFields.includes(field)}
-                          onChange={() => toggleField(field)}
-                        />
-                        {fieldLabels[field] || field}
-                      </label>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="rounded-lg border border-base-300 p-3 space-y-3">
-                <span className="label-text text-xs uppercase opacity-70 block">
-                  Destination
-                </span>
-                <div className="join">
-                  <button
-                    type="button"
-                    className={`btn btn-sm join-item ${destination === 'download' ? 'btn-primary' : ''}`}
-                    onClick={() => setDestination('download')}
-                  >
-                    Download
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm join-item ${destination === 'drive' ? 'btn-primary' : ''}`}
-                    onClick={() => setDestination('drive')}
-                  >
-                    Save to Drive
-                  </button>
+                  <label className="form-control">
+                    <span className="label-text text-xs uppercase opacity-70">
+                      Scope
+                    </span>
+                    <div className="join mt-1">
+                      <button
+                        type="button"
+                        className={`btn btn-sm join-item ${scope === 'visible' ? 'btn-primary' : ''}`}
+                        onClick={() => setScope('visible')}
+                      >
+                        Visible ({visibleRows.length})
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm join-item ${scope === 'all' ? 'btn-primary' : ''}`}
+                        onClick={() => setScope('all')}
+                      >
+                        Entire ({allScopeRows.length})
+                      </button>
+                    </div>
+                  </label>
                 </div>
 
-                {destination === 'drive' ? (
-                  <div className="flex flex-wrap items-center gap-2">
+                <label className="form-control">
+                  <span className="label-text text-xs uppercase opacity-70">
+                    File name
+                  </span>
+                  <input
+                    type="text"
+                    className="input input-bordered mt-1"
+                    value={fileName}
+                    onChange={(event) => setFileName(event.target.value)}
+                  />
+                  <span className="label-text-alt mt-1 opacity-70">
+                    Extension: .{format}
+                  </span>
+                </label>
+
+                <div className="rounded-lg border border-base-300 p-3">
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      className="checkbox checkbox-sm"
+                      checked={exportAllFields}
+                      onChange={(event) =>
+                        setExportAllFields(event.target.checked)
+                      }
+                    />
+                    Export all fields
+                  </label>
+
+                  {!exportAllFields ? (
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {availableFields.map((field) => (
+                        <label
+                          key={field}
+                          className="flex items-center gap-2 text-sm"
+                        >
+                          <input
+                            type="checkbox"
+                            className="checkbox checkbox-sm"
+                            checked={selectedFields.includes(field)}
+                            onChange={() => toggleField(field)}
+                          />
+                          {fieldLabels[field] || field}
+                        </label>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="rounded-lg border border-base-300 p-3 space-y-3">
+                  <span className="label-text text-xs uppercase opacity-70 block">
+                    Destination
+                  </span>
+                  <div className="join">
                     <button
                       type="button"
-                      className="btn btn-sm btn-outline"
-                      onClick={() => setShowDrivePicker(true)}
+                      className={`btn btn-sm join-item ${destination === 'download' ? 'btn-primary' : ''}`}
+                      onClick={() => setDestination('download')}
                     >
-                      <FiFolder className="h-4 w-4" />
-                      Choose Drive Folder
+                      Download
                     </button>
-                    <span className="text-sm opacity-80">
-                      {selectedFolder?.name
-                        ? `Selected: ${selectedFolder.name}`
-                        : 'No folder selected'}
-                    </span>
+                    <button
+                      type="button"
+                      className={`btn btn-sm join-item ${destination === 'drive' ? 'btn-primary' : ''}`}
+                      onClick={() => setDestination('drive')}
+                    >
+                      Save to Drive
+                    </button>
+                  </div>
+
+                  {destination === 'drive' ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        onClick={() => setShowDrivePicker(true)}
+                      >
+                        <FiFolder className="h-4 w-4" />
+                        Choose Drive Folder
+                      </button>
+                      <span className="text-sm opacity-80">
+                        {selectedFolder?.name
+                          ? `Selected: ${selectedFolder.name}`
+                          : 'No folder selected'}
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+
+                {errorMessage ? (
+                  <div className="alert alert-error py-2">{errorMessage}</div>
+                ) : null}
+                {successMessage ? (
+                  <div className="alert alert-success py-2">
+                    {successMessage}
                   </div>
                 ) : null}
               </div>
 
-              {errorMessage ? <div className="alert alert-error py-2">{errorMessage}</div> : null}
-              {successMessage ? (
-                <div className="alert alert-success py-2">{successMessage}</div>
-              ) : null}
-            </div>
-
-            <div className="flex justify-end gap-2 border-t border-base-300 px-4 py-3">
-              <button className="btn btn-sm" onClick={() => setIsOpen(false)}>
-                Cancel
-              </button>
-              <button
-                className={`btn btn-sm btn-primary ${isUploadingToDrive ? 'loading' : ''}`}
-                onClick={() => {
-                  void handleExport();
-                }}
-                disabled={isUploadingToDrive}
-              >
-                Export
-              </button>
+              <div className="flex justify-end gap-2 border-t border-base-300 px-4 py-3">
+                <button className="btn btn-sm" onClick={() => setIsOpen(false)}>
+                  Cancel
+                </button>
+                <button
+                  className={`btn btn-sm btn-primary ${isUploadingToDrive ? 'loading' : ''}`}
+                  onClick={() => {
+                    void handleExport();
+                  }}
+                  disabled={isUploadingToDrive}
+                >
+                  Export
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </BodyPortal>
       ) : null}
 
       <DriveFolderModal

@@ -14,6 +14,7 @@ import { useDispatch } from 'react-redux';
 import { clearAuth } from '../store/authSlice';
 import retroCollectionsLogo from '../assets/retro-collections-logo.png';
 import SwipeNav, { type SwipeNavItem } from './SwipeNav';
+import BodyPortal from './BodyPortal';
 
 function UserMenu({
   user,
@@ -326,94 +327,98 @@ function Header() {
     // <header className="rounded-box border border-base-300 bg-base-100 shadow-sm">
     <header className="mb-0">
       {isAccessRequestModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-xl border border-base-300 bg-base-100 p-6 shadow-xl">
-            <h3 className="text-xl font-semibold">Access Request Required</h3>
-            <p className="mt-2 text-sm text-base-content/70">
-              Access denied. User {deniedEmail || user?.email || 'unknown'} is
-              not authorized.
-            </p>
-            <p className="mt-2 text-sm text-base-content/70">
-              You can send a request to the administrator from here.
-            </p>
+        <BodyPortal>
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm">
+            <div className="w-full max-w-lg rounded-xl border border-base-300 bg-base-100 p-6 shadow-xl">
+              <h3 className="text-xl font-semibold">Access Request Required</h3>
+              <p className="mt-2 text-sm text-base-content/70">
+                Access denied. User {deniedEmail || user?.email || 'unknown'} is
+                not authorized.
+              </p>
+              <p className="mt-2 text-sm text-base-content/70">
+                You can send a request to the administrator from here.
+              </p>
 
-            {existingAccessRequest ? (
-              <div className="mt-4 space-y-2 rounded-lg border border-base-300 bg-base-200/50 p-4 text-sm">
-                <p>
-                  <span className="font-semibold">Request status:</span>{' '}
-                  <span className="capitalize">
-                    {existingAccessRequest.status}
+              {existingAccessRequest ? (
+                <div className="mt-4 space-y-2 rounded-lg border border-base-300 bg-base-200/50 p-4 text-sm">
+                  <p>
+                    <span className="font-semibold">Request status:</span>{' '}
+                    <span className="capitalize">
+                      {existingAccessRequest.status}
+                    </span>
+                  </p>
+                  <p>
+                    <span className="font-semibold">Submitted at:</span>{' '}
+                    {formatAccessRequestDate(existingAccessRequest.createdAt)}
+                  </p>
+                  {existingAccessRequest.environment && (
+                    <p>
+                      <span className="font-semibold">Environment:</span>{' '}
+                      {existingAccessRequest.environment}
+                    </p>
+                  )}
+                  {existingAccessRequest.message && (
+                    <p>
+                      <span className="font-semibold">Your message:</span>{' '}
+                      {existingAccessRequest.message}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <label className="form-control mt-4 w-full">
+                  <span className="label-text mb-2 text-sm">
+                    Message (optional)
                   </span>
-                </p>
-                <p>
-                  <span className="font-semibold">Submitted at:</span>{' '}
-                  {formatAccessRequestDate(existingAccessRequest.createdAt)}
-                </p>
-                {existingAccessRequest.environment && (
-                  <p>
-                    <span className="font-semibold">Environment:</span>{' '}
-                    {existingAccessRequest.environment}
-                  </p>
-                )}
-                {existingAccessRequest.message && (
-                  <p>
-                    <span className="font-semibold">Your message:</span>{' '}
-                    {existingAccessRequest.message}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <label className="form-control mt-4 w-full">
-                <span className="label-text mb-2 text-sm">
-                  Message (optional)
-                </span>
-                <textarea
-                  className="textarea textarea-bordered min-h-[120px] w-full"
-                  maxLength={500}
-                  value={accessRequestMessage}
-                  onChange={(event) =>
-                    setAccessRequestMessage(event.target.value)
+                  <textarea
+                    className="textarea textarea-bordered min-h-[120px] w-full"
+                    maxLength={500}
+                    value={accessRequestMessage}
+                    onChange={(event) =>
+                      setAccessRequestMessage(event.target.value)
+                    }
+                    placeholder="Add context for your request (max 500 characters)"
+                  />
+                </label>
+              )}
+
+              {accessRequestError && (
+                <div className="alert alert-error mt-4">
+                  {accessRequestError}
+                </div>
+              )}
+              {accessRequestSuccess && (
+                <div className="alert alert-success mt-4">
+                  {accessRequestSuccess}
+                </div>
+              )}
+
+              <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={submitAccessRequest}
+                  disabled={
+                    isRequestingAccess ||
+                    !!accessRequestSuccess ||
+                    !!existingAccessRequest
                   }
-                  placeholder="Add context for your request (max 500 characters)"
-                />
-              </label>
-            )}
-
-            {accessRequestError && (
-              <div className="alert alert-error mt-4">{accessRequestError}</div>
-            )}
-            {accessRequestSuccess && (
-              <div className="alert alert-success mt-4">
-                {accessRequestSuccess}
+                >
+                  {isRequestingAccess ? 'Sending Request...' : 'Request Access'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={async () => {
+                    closeAccessRequestModal();
+                    await logout();
+                  }}
+                >
+                  Logout
+                </button>
               </div>
-            )}
-
-            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={submitAccessRequest}
-                disabled={
-                  isRequestingAccess ||
-                  !!accessRequestSuccess ||
-                  !!existingAccessRequest
-                }
-              >
-                {isRequestingAccess ? 'Sending Request...' : 'Request Access'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={async () => {
-                  closeAccessRequestModal();
-                  await logout();
-                }}
-              >
-                Logout
-              </button>
             </div>
           </div>
-        </div>
+        </BodyPortal>
       )}
 
       <div className="navbar p-0 mb-4">
