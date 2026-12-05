@@ -8,6 +8,7 @@ import { resolveDataCollectionPath } from '../api/firestore/runtimeConfig';
 import { useRequestUserAccessMutation } from '../api/retro-collections/retroCollectionsApi';
 import { useIsAdmin } from '../hooks';
 import LoginWithGoogle from './LoginWithGoogle';
+import DriveConnection from './DriveConnection';
 
 import { useDispatch } from 'react-redux';
 import { clearAuth } from '../store/authSlice';
@@ -71,6 +72,8 @@ function UserMenu({
               <p>{user.email}</p>
               <p className="break-all">UID: {user.uid}</p>
             </div>
+
+            <DriveConnection />
 
             <NavLink
               to="/profile"
