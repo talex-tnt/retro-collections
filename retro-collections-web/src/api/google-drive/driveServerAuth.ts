@@ -7,7 +7,11 @@
 import { useSyncExternalStore } from 'react';
 import { getAuth } from 'firebase/auth';
 
-const baseUrl = import.meta.env.VITE_RETRO_COLLECTIONS_BASEURL;
+// Already ends with /api (e.g. https://retro-collections-dev.vercel.app/api).
+const baseUrl = import.meta.env.VITE_RETRO_COLLECTIONS_BASEURL?.replace(
+  /\/$/,
+  ''
+);
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 // Ask for a new token a bit before Google's one expires.
 const EXPIRY_MARGIN_MS = 2 * 60 * 1000;
@@ -94,7 +98,7 @@ const markDisconnected = () => {
 export const refreshDriveConnectionStatus = async () => {
   setConnection({ status: 'loading' });
   try {
-    const status = await callBackend<DriveConnectionStatus>('/api/drive-token');
+    const status = await callBackend<DriveConnectionStatus>('/drive-token');
     setConnection({ status: 'ready', ...status });
   } catch (error) {
     setConnection({
@@ -122,7 +126,7 @@ export const getServerDriveToken = async ({
     accessToken: string;
     expiresIn: number;
     scope: string;
-  }>('/api/drive-token', { method: 'POST', body: '{}' })
+  }>('/drive-token', { method: 'POST', body: '{}' })
     .then((data) => {
       cachedToken = {
         accessToken: data.accessToken,
@@ -169,7 +173,7 @@ export const connectDrivePermanently = async () => {
   const returnUrl = new URL(window.location.href);
   returnUrl.searchParams.delete('driveAuth');
   returnUrl.searchParams.delete('driveAuthError');
-  const { url } = await callBackend<{ url: string }>('/api/drive-oauth-start', {
+  const { url } = await callBackend<{ url: string }>('/drive-oauth-start', {
     method: 'POST',
     body: JSON.stringify({ returnUrl: returnUrl.toString() }),
   });
@@ -177,7 +181,7 @@ export const connectDrivePermanently = async () => {
 };
 
 export const disconnectDrive = async () => {
-  await callBackend('/api/drive-token', { method: 'DELETE' });
+  await callBackend('/drive-token', { method: 'DELETE' });
   markDisconnected();
 };
 
