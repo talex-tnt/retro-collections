@@ -24,6 +24,11 @@ import UploadQueueIndicator from './UploadQueueIndicator';
 import SynthwaveBackground from './SynthwaveBackground';
 import { useAnimatedBackground } from '../utils/backgroundPreference';
 import { uploadQueue } from '../api/google-drive/uploadQueue';
+import {
+  consumeDriveAuthResult,
+  refreshDriveConnectionStatus,
+  resetDriveServerAuth,
+} from '../api/google-drive/driveServerAuth';
 import { useCurrentUser } from '../utils/hooks';
 
 type AccessClaims = {
@@ -85,12 +90,29 @@ function App() {
     ? 'relative z-10 bg-transparent'
     : 'bg-base-200';
   const currentUserId = currentUser?.uid;
+  // Back from Google's consent screen (Drive connected from the user menu).
+  const [driveAuthNotice, setDriveAuthNotice] = useState(
+    consumeDriveAuthResult
+  );
+  useEffect(() => {
+    if (!driveAuthNotice) return;
+    const timeoutId = window.setTimeout(() => setDriveAuthNotice(null), 6000);
+    return () => window.clearTimeout(timeoutId);
+  }, [driveAuthNotice]);
+
   useEffect(() => {
     // Background Drive uploads are queued per user and resume after reloads.
     if (currentUserId) {
-      void uploadQueue.start(currentUserId);
+      // Learn first whether Drive is connected on the server, so the queue
+      // and Drive features can skip the Google popup.
+      void refreshDriveConnectionStatus().finally(() => {
+        if (auth.currentUser?.uid === currentUserId) {
+          void uploadQueue.start(currentUserId);
+        }
+      });
     } else {
       uploadQueue.stop();
+      resetDriveServerAuth();
     }
   }, [currentUserId]);
 
@@ -336,6 +358,25 @@ function App() {
         </div>
         <Footer />
         {isAuthorizedForMain && <UploadQueueIndicator />}
+        {driveAuthNotice && (
+          <div className="toast toast-top toast-center z-[9500]">
+            <div
+              role="status"
+              className={`alert ${
+                driveAuthNotice.ok ? 'alert-success' : 'alert-error'
+              }`}
+            >
+              <span>{driveAuthNotice.message}</span>
+              <button
+                type="button"
+                className="btn btn-xs btn-ghost"
+                onClick={() => setDriveAuthNotice(null)}
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </HashRouter>
   );

@@ -1,3 +1,8 @@
+import {
+  getServerDriveToken,
+  serverDriveMayBeConnected,
+} from './driveServerAuth';
+
 let tokenClient: google.accounts.oauth2.TokenClient | null = null;
 let currentResolve: ((token: string) => void) | null = null;
 
@@ -41,7 +46,31 @@ export const getDriveToken = (): string | null => {
   return token;
 };
 
+/** Stores a token from the backend so getDriveToken() can return it. */
+export const storeDriveToken = (token: string, expiresAt: number) => {
+  sessionStorage.setItem(TOKEN_KEY, token);
+  sessionStorage.setItem(EXPIRY_KEY, expiresAt.toString());
+};
+
+/**
+ * A Drive read token: from the backend when Drive is connected there (no
+ * popup), otherwise from Google's popup.
+ */
 export const requestDriveToken = (): Promise<string> => {
+  const validToken = getDriveToken();
+  if (validToken) return Promise.resolve(validToken);
+
+  if (serverDriveMayBeConnected()) {
+    return getServerDriveToken().then((serverToken) => {
+      if (!serverToken) return requestDriveTokenWithPopup();
+      storeDriveToken(serverToken.accessToken, serverToken.expiresAt);
+      return serverToken.accessToken;
+    });
+  }
+  return requestDriveTokenWithPopup();
+};
+
+const requestDriveTokenWithPopup = (): Promise<string> => {
   return new Promise((resolve, reject) => {
     if (!tokenClient) {
       return reject('Google Token Client not initialized');

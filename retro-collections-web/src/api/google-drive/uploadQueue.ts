@@ -24,7 +24,9 @@ import {
   clearDriveWriteToken,
   getDriveWriteToken,
   requestDriveWriteToken,
+  requestServerDriveWriteToken,
 } from './googleDriveAuthWrite';
+import { serverDriveMayBeConnected } from './driveServerAuth';
 
 const CONCURRENCY = 3;
 const MAX_ATTEMPTS = 6;
@@ -56,6 +58,10 @@ let consentNeeded = false;
 const localUrls = new Map<string, string>();
 let retryTimer: number | undefined;
 let startingFor: string | null = null;
+// A backend token request is running (Drive connected from the user menu).
+let fetchingServerToken = false;
+// Set after Google rejected a backend token: the next 401 asks the user.
+let serverTokenRejected = false;
 let windowListenersAttached = false;
 
 const emit = () => listeners.forEach((listener) => listener());
@@ -262,6 +268,7 @@ const runJob = async (job: UploadJob, token: string) => {
       blob: undefined,
       error: undefined,
     });
+    serverTokenRejected = false;
     scheduleBatchCleanup(job.batchId);
   } catch (error) {
     // Stopped on purpose: cancelled (job is gone) or "retry now".
@@ -280,6 +287,12 @@ const runJob = async (job: UploadJob, token: string) => {
     if (error instanceof DriveRequestError && error.status === 401) {
       clearDriveWriteToken();
       await updateJob(job.id, { status: 'pending', error: message });
+      // With Drive connected on the server, get a fresh token silently once.
+      if (!serverTokenRejected && serverDriveMayBeConnected()) {
+        serverTokenRejected = true;
+        void fetchServerToken({ force: true });
+        return;
+      }
       setState({
         authNeeded: true,
         authMessage:
@@ -331,12 +344,39 @@ const runJob = async (job: UploadJob, token: string) => {
   }
 };
 
+/**
+ * Gets a token from the backend without any popup. Falls back to asking the
+ * user to sign in when Drive isn't connected there.
+ */
+async function fetchServerToken({ force = false }: { force?: boolean } = {}) {
+  if (fetchingServerToken) return;
+  fetchingServerToken = true;
+  const token = await requestServerDriveWriteToken({ force }).catch(() => null);
+  fetchingServerToken = false;
+
+  if (token) {
+    kick();
+    return;
+  }
+  if (state.jobs.some((job) => job.status === 'pending')) {
+    setState({
+      authNeeded: true,
+      authMessage:
+        state.authMessage ?? 'Sign in to Google Drive to continue the uploads.',
+    });
+  }
+}
+
 function kick() {
   if (!state.userId || state.authNeeded || !navigator.onLine) return;
 
   const token = getDriveWriteToken();
   const hasPending = state.jobs.some((job) => job.status === 'pending');
   if (!token) {
+    if (hasPending && serverDriveMayBeConnected()) {
+      void fetchServerToken();
+      return;
+    }
     if (hasPending) {
       setState({
         authNeeded: true,

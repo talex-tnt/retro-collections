@@ -1,3 +1,8 @@
+import {
+  getServerDriveToken,
+  serverDriveMayBeConnected,
+} from './driveServerAuth';
+
 let tokenClientWrite: google.accounts.oauth2.TokenClient | null = null;
 let pendingRequest: {
   resolve: (token: string) => void;
@@ -91,12 +96,48 @@ export const getDriveWriteToken = (): string | null => {
   return token;
 };
 
+/** Stores a token from the backend so getDriveWriteToken() can return it. */
+export const storeDriveWriteToken = (token: string, expiresAt: number) => {
+  sessionStorage.setItem(WRITE_TOKEN_KEY, token);
+  sessionStorage.setItem(WRITE_EXPIRY_KEY, expiresAt.toString());
+};
+
 /**
- * Returns a valid token, opening Google's consent popup if needed (so call it
- * from a click). `forceConsent` shows the permission screen again, e.g. after
- * the user declined Drive access.
+ * Asks the backend for a token (Drive connected from the user menu). Resolves
+ * null when that isn't possible; the caller then needs the popup.
+ */
+export const requestServerDriveWriteToken = async ({
+  force = false,
+}: { force?: boolean } = {}) => {
+  const serverToken = await getServerDriveToken({ force });
+  if (!serverToken?.canWrite) return null;
+  storeDriveWriteToken(serverToken.accessToken, serverToken.expiresAt);
+  return serverToken.accessToken;
+};
+
+/**
+ * Returns a valid token: from the backend when Drive is connected there,
+ * otherwise from Google's consent popup (so call it from a click).
+ * `forceConsent` shows the permission screen again, e.g. after the user
+ * declined Drive access.
  */
 export const requestDriveWriteToken = ({
+  forceConsent = false,
+}: { forceConsent?: boolean } = {}): Promise<string> => {
+  if (!forceConsent) {
+    const validToken = getDriveWriteToken();
+    if (validToken) return Promise.resolve(validToken);
+
+    if (serverDriveMayBeConnected()) {
+      return requestServerDriveWriteToken().then(
+        (token) => token ?? requestDriveWriteTokenWithPopup({ forceConsent })
+      );
+    }
+  }
+  return requestDriveWriteTokenWithPopup({ forceConsent });
+};
+
+const requestDriveWriteTokenWithPopup = ({
   forceConsent = false,
 }: { forceConsent?: boolean } = {}): Promise<string> => {
   return new Promise((resolve, reject) => {
