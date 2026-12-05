@@ -111,11 +111,29 @@ export const deleteDriveConnection = async (uid: string) => {
 
 /** One-time OAuth `state`: ties the Google callback to the user who started it. */
 export const createOAuthState = async (uid: string, returnUrl: string) => {
+  const db = getAdminDb();
   const state = randomBytes(32).toString('hex');
-  await getAdminDb()
+  await db
     .doc(`${STATES}/${state}`)
     .set({ uid, returnUrl, expiresAt: Date.now() + STATE_TTL_MS });
+  await deleteExpiredStates().catch((error) =>
+    console.warn('Could not delete expired OAuth states:', error)
+  );
   return state;
+};
+
+/** Consent screens that were abandoned leave their state behind. */
+const deleteExpiredStates = async () => {
+  const db = getAdminDb();
+  const expired = await db
+    .collection(STATES)
+    .where('expiresAt', '<', Date.now())
+    .limit(50)
+    .get();
+  if (expired.empty) return;
+  const batch = db.batch();
+  expired.docs.forEach((doc) => batch.delete(doc.ref));
+  await batch.commit();
 };
 
 /** Reads and deletes the state; null if unknown, already used or expired. */
