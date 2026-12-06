@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
+import { syncFromItem } from './accept.js';
 import { CLAUDE_TOKEN_HELP, currentClaudeToken } from './claudeAuth.js';
 import { config } from './config.js';
 import { addMessage, getDraft, updateDraft } from './drafts.js';
@@ -32,14 +33,17 @@ const isAuthError = (text: string) =>
 const failure = (text: string) =>
   isAuthError(text) ? `Assistant error: ${text}\n\n${CLAUDE_TOKEN_HELP}` : `Assistant error: ${text}`;
 
-const buildMessage = async (draftId: string, userText: string): Promise<SDKUserMessage> => {
+const buildMessage = async (draftId: string, userText: string, context = ''): Promise<SDKUserMessage> => {
   const draft = await getDraft(draftId);
   if (!draft) throw new Error('Draft not found.');
 
   const content: Array<
     | { type: 'text'; text: string }
     | { type: 'image'; source: { type: 'base64'; media_type: 'image/jpeg'; data: string } }
-  > = [{ type: 'text', text: `Current draft state:\n${JSON.stringify(describeDraft(draft), null, 2)}` }];
+  > = [
+    ...(context ? [{ type: 'text' as const, text: context }] : []),
+    { type: 'text', text: `Current draft state:\n${JSON.stringify(describeDraft(draft), null, 2)}` },
+  ];
 
   // Photos the AI hasn't seen yet go along with the message.
   const unseen = draft.photos.filter((photo) => !photo.seenByAi);
@@ -97,7 +101,15 @@ export const runTurn = async (draftId: string, userText: string) => {
   try {
     const cwd = path.join(config.dataDir, 'agent');
     await mkdir(cwd, { recursive: true });
-    const message = await buildMessage(draftId, userText);
+    let context = '';
+    if (draft.status === 'accepted') {
+      // The owner may have edited the item on the website meanwhile.
+      const exists = await syncFromItem(draftId).catch(() => true);
+      context = exists
+        ? 'This item is already saved in the collection; the draft below shows its current title, description and tags (reloaded from the collection unless the owner has unsaved changes). Apply the requested corrections with update_draft; they reach the collection when the owner presses "Save changes".'
+        : 'The saved item no longer exists in the collection (deleted on the website?). Tell the owner; nothing can be changed.';
+    }
+    const message = await buildMessage(draftId, userText, context);
 
     async function* prompt() {
       yield message;

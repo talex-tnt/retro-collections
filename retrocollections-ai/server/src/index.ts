@@ -6,9 +6,9 @@ import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 
-import { acceptDraft, validateForAccept } from './accept.js';
+import { acceptDraft, saveChanges, syncFromItem, validateForAccept } from './accept.js';
 import { isRunning, runTurn, stopTurn } from './agent.js';
-import { clearCollectionCache, listCollections, listTagDetails } from './collection.js';
+import { canonicalTags, clearCollectionCache, listCollections, listTagDetails } from './collection.js';
 import { cancelClaudeRenewal, claudeTokenStatus, finishClaudeRenewal, startClaudeRenewal } from './claudeAuth.js';
 import { config, missingSetup } from './config.js';
 import { driveStatus, folderPath, listChildren, startDriveConnect } from './drive.js';
@@ -52,6 +52,15 @@ const loadDraft = async (req: Request, res: Response) => {
 const isEditable = (draft: Draft, res: Response) => {
   if (draft.status !== 'draft') {
     res.status(409).json({ error: 'The draft is saved or being saved.' });
+    return false;
+  }
+  return true;
+};
+
+/** Saved drafts still take chat messages and title/description/tag edits. */
+const isChattable = (draft: Draft, res: Response) => {
+  if (draft.status === 'accepting') {
+    res.status(409).json({ error: 'The draft is being saved.' });
     return false;
   }
   return true;
@@ -188,7 +197,14 @@ app.get(
   '/api/drafts/:id',
   route(async (req, res) => {
     const draft = await loadDraft(req, res);
-    if (draft) res.json(draft);
+    if (!draft) return;
+    if (draft.status === 'accepted' && !draft.busy) {
+      // Show the item as it is now (it may have been edited on the website).
+      const exists = await syncFromItem(draft.id).catch(() => true);
+      const fresh = (await getDraft(draft.id)) ?? draft;
+      return res.json(exists ? fresh : { ...fresh, itemMissing: true });
+    }
+    res.json(draft);
   })
 );
 
@@ -196,16 +212,21 @@ app.patch(
   '/api/drafts/:id',
   route(async (req, res) => {
     const draft = await loadDraft(req, res);
-    if (!draft || !isEditable(draft, res)) return;
+    if (!draft || !isChattable(draft, res)) return;
     const body = req.body as Partial<Draft>;
+    const saved = draft.status === 'accepted';
+    if (saved && (body.collection !== undefined || body.folder !== undefined || body.previewPhotoId !== undefined)) {
+      return res.status(409).json({
+        error: 'The item is already saved: change photos, collection and folder on the website.',
+      });
+    }
+    const tags = Array.isArray(body.tags)
+      ? await canonicalTags(body.tags.filter((tag): tag is string => typeof tag === 'string'))
+      : undefined;
     const updated = await updateDraft(draft.id, (current) => {
       if (typeof body.title === 'string') current.title = body.title.slice(0, 100);
       if (typeof body.description === 'string') current.description = body.description.slice(0, 1000);
-      if (Array.isArray(body.tags)) {
-        current.tags = Array.from(
-          new Set(body.tags.filter((tag) => typeof tag === 'string').map((tag) => tag.trim().toLowerCase()).filter(Boolean))
-        );
-      }
+      if (tags) current.tags = tags;
       if (typeof body.notes === 'string') current.notes = body.notes.slice(0, 1000);
       if (body.collection !== undefined) current.collection = body.collection;
       if (body.folder !== undefined) {
@@ -333,13 +354,27 @@ app.post(
   '/api/drafts/:id/messages',
   route(async (req, res) => {
     const draft = await loadDraft(req, res);
-    if (!draft || !isEditable(draft, res)) return;
+    if (!draft || !isChattable(draft, res)) return;
     if (isRunning(draft.id)) return res.status(409).json({ error: 'The assistant is still answering.' });
     const text = String(req.body?.text ?? '').slice(0, 4000);
     const unseen = draft.photos.filter((photo) => !photo.seenByAi).map((photo) => photo.id);
     await addMessage(draft.id, { role: 'user', text, photoIds: unseen });
     void runTurn(draft.id, text);
     res.status(202).json({ ok: true });
+  })
+);
+
+app.post(
+  '/api/drafts/:id/save-changes',
+  route(async (req, res) => {
+    const draft = await loadDraft(req, res);
+    if (!draft) return;
+    if (isRunning(draft.id)) return res.status(409).json({ error: 'Wait for the assistant to finish.' });
+    try {
+      res.json(await saveChanges(draft.id));
+    } catch (error) {
+      res.status(502).json({ error: error instanceof Error ? error.message : String(error) });
+    }
   })
 );
 

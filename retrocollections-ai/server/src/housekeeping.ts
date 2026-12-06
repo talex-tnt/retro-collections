@@ -83,7 +83,8 @@ export const removeDraft = async (draft: Draft) => {
   if (draft.sessionId) await removeTranscript(draft.sessionId);
 };
 
-const acceptedAt = (draft: Draft) => draft.accept.completedAt ?? draft.updatedAt;
+// Counted from the last change: a saved draft still used to fix the item stays.
+const acceptedAt = (draft: Draft) => Math.max(draft.accept.completedAt ?? 0, draft.updatedAt);
 
 /** Removes saved drafts, oldest first, until DATA_DIR is under `targetBytes`. */
 const freeSpace = async (targetBytes: number) => {

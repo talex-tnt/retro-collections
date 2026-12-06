@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 
-import { createCollection, createItem, ensureTags, listCollections } from './collection.js';
+import { canonicalTags, createCollection, createItem, ensureTags, listCollections, readItem, updateItem } from './collection.js';
 import { config } from './config.js';
 import { createFolder, fileExists, generateIds, listChildren, uploadFile } from './drive.js';
-import { getDraft, photoFile, updateDraft, type Draft } from './drafts.js';
+import { getDraft, hasUnsavedChanges, photoFile, updateDraft, type Draft } from './drafts.js';
 import { renderPhoto } from './images.js';
 
 /*
@@ -163,11 +163,12 @@ export const acceptDraft = async (draftId: string) => {
     // 3. Tags and item
     draft = (await getDraft(draftId))!;
     if (!draft.accept.itemId) {
-      await ensureTags(draft.tags);
+      const tags = await canonicalTags(draft.tags);
+      await ensureTags(tags);
       const item = await createItem({
         name: draft.title,
         description: draft.description,
-        tags: draft.tags,
+        tags,
         collection: { id: collection.id!, name: collection.name, visibility: collection.visibility },
         imageFolder,
         previewImage,
@@ -178,9 +179,14 @@ export const acceptDraft = async (draftId: string) => {
       });
     }
 
+    const tags = await canonicalTags(draft.tags);
     return await updateDraft(draftId, (current) => {
       current.status = 'accepted';
       current.accept.completedAt = Date.now();
+      current.tags = tags;
+      current.saved = { title: current.title.trim(), description: current.description.trim(), tags };
+      current.title = current.saved.title;
+      current.description = current.saved.description;
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -190,4 +196,51 @@ export const acceptDraft = async (draftId: string) => {
     });
     throw error;
   }
+};
+
+// --- Changes to an item that is already saved --------------------------------
+
+/**
+ * Reloads title, description and tags from the saved item, unless the draft
+ * has changes not saved yet (those win). Returns false if the item was deleted.
+ */
+export const syncFromItem = async (draftId: string) => {
+  const draft = await getDraft(draftId);
+  if (!draft || draft.status !== 'accepted' || !draft.accept.itemPath) return true;
+  const item = await readItem(draft.accept.itemPath);
+  if (!item) return false;
+  if (hasUnsavedChanges(draft)) return true;
+  const same = (a: { title: string; description: string; tags: string[] }) =>
+    a.title === item.title && a.description === item.description && a.tags.join('\n') === item.tags.join('\n');
+  if (draft.saved && same(draft.saved) && same(draft)) return true;
+  await updateDraft(draftId, (current) => {
+    current.title = item.title;
+    current.description = item.description;
+    current.tags = item.tags;
+    current.saved = item;
+  });
+  return true;
+};
+
+/** Writes the draft's title, description and tags to the saved item. */
+export const saveChanges = async (draftId: string) => {
+  const draft = await getDraft(draftId);
+  if (!draft) throw new Error('Draft not found.');
+  if (draft.status !== 'accepted' || !draft.accept.itemPath) throw new Error('This draft is not saved yet: use Accept.');
+  const title = safeName(draft.title);
+  if (!title) throw new Error("Can't save: the title is missing.");
+  if (!(await readItem(draft.accept.itemPath))) {
+    throw new Error('The item no longer exists in the collection (deleted on the website?).');
+  }
+  const tags = await canonicalTags(draft.tags);
+  await ensureTags(tags);
+  const fields = { title, description: draft.description.trim(), tags };
+  await updateItem(draft.accept.itemPath, fields);
+  return updateDraft(draftId, (current) => {
+    current.title = fields.title;
+    current.description = fields.description;
+    current.tags = fields.tags;
+    current.saved = fields;
+    current.accept.error = undefined;
+  });
 };

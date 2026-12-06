@@ -61,15 +61,19 @@ function TagEditor({ tags, disabled, onChange }: { tags: string[]; disabled: boo
   useEffect(() => {
     api.tags().then(setKnown).catch(() => undefined);
   }, []);
-  const byId = new Map(known.map((tag) => [tag.id, tag]));
+  // Tag ids are case sensitive ("CIB"); match them ignoring case, like the server.
+  const byKey = new Map(known.map((tag) => [tag.id.toLowerCase(), tag]));
+  const lowerTags = tags.map((tag) => tag.toLowerCase());
 
   const add = (tag: string) => {
-    const clean = tag.trim().toLowerCase();
-    if (clean && !tags.includes(clean)) onChange([...tags, clean]);
+    const key = tag.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (key && !lowerTags.includes(key)) onChange([...tags, byKey.get(key)?.id ?? key]);
     setInput('');
   };
   const query = input.trim().toLowerCase();
-  const suggestions = query ? known.filter((tag) => tag.id.includes(query) && !tags.includes(tag.id)).slice(0, 10) : [];
+  const suggestions = query
+    ? known.filter((tag) => tag.id.toLowerCase().includes(query) && !lowerTags.includes(tag.id.toLowerCase())).slice(0, 10)
+    : [];
 
   return (
     <div className="space-y-2">
@@ -79,13 +83,13 @@ function TagEditor({ tags, disabled, onChange }: { tags: string[]; disabled: boo
           <TagBadge
             key={tag}
             tag={tag}
-            style={byId.get(tag)?.style}
-            isNew={known.length > 0 && !byId.has(tag)}
+            style={byKey.get(tag.toLowerCase())?.style}
+            isNew={known.length > 0 && !byKey.has(tag.toLowerCase())}
             onRemove={disabled ? undefined : (removed) => onChange(tags.filter((entry) => entry !== removed))}
           />
         ))}
       </div>
-      {tags.some((tag) => known.length > 0 && !byId.has(tag)) && (
+      {tags.some((tag) => known.length > 0 && !byKey.has(tag.toLowerCase())) && (
         <p className="text-[11px] opacity-60">Dashed tags are new: they are added to your tags when you save.</p>
       )}
       {!disabled && (
@@ -274,6 +278,8 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
   const uploads = useUploads(draft.id);
   const save = (patch: Partial<Draft>) => api.updateDraft(draft.id, patch).catch((err: Error) => onError(err.message));
   const disabled = locked || draft.busy;
+  // Title, description and tags stay editable after Accept ("Save changes").
+  const textDisabled = draft.status === 'accepting' || draft.busy;
   const editing = draft.photos.find((photo) => photo.id === editingId);
 
   return (
@@ -329,20 +335,20 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
       <section className="bg-base-100 border border-base-300 rounded-2xl p-3 space-y-3">
         <label className="block space-y-1">
           <span className="text-xs font-semibold opacity-70">Title</span>
-          <EditableText value={draft.title} disabled={disabled} onSave={(title) => save({ title })} />
+          <EditableText value={draft.title} disabled={textDisabled} onSave={(title) => save({ title })} />
         </label>
         <label className="block space-y-1">
           <span className="text-xs font-semibold opacity-70">Description</span>
           <EditableText
             value={draft.description}
             multiline
-            disabled={disabled}
+            disabled={textDisabled}
             onSave={(description) => save({ description })}
           />
         </label>
         <div className="space-y-1">
           <span className="text-xs font-semibold opacity-70">Tags</span>
-          <TagEditor tags={draft.tags} disabled={disabled} onChange={(tags) => save({ tags })} />
+          <TagEditor tags={draft.tags} disabled={textDisabled} onChange={(tags) => save({ tags })} />
         </div>
         <div className="space-y-1">
           <span className="text-xs font-semibold opacity-70">Collection</span>

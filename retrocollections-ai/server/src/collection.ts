@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 
@@ -81,6 +82,16 @@ export interface TagInfo {
 }
 
 /** Tags with their look, as the website draws them (TagBadge). */
+/** Tag icons are stored relative to the website ("/retro-collections/tag-icons/…"). */
+const absoluteImageUrl = (value: unknown) => {
+  if (typeof value !== 'string' || !value) return null;
+  try {
+    return new URL(value, config.siteUrl).toString();
+  } catch {
+    return null;
+  }
+};
+
 export const listTagDetails = () =>
   cached('tags', async (): Promise<TagInfo[]> => {
     await ensureSignedIn();
@@ -93,7 +104,7 @@ export const listTagDetails = () =>
           style: {
             backgroundColor: data.style?.backgroundColor ?? null,
             foregroundColor: data.style?.foregroundColor ?? null,
-            imageUrl: data.style?.imageUrl ?? null,
+            imageUrl: absoluteImageUrl(data.style?.imageUrl),
           },
           order: typeof data.order === 'number' ? data.order : undefined,
           priority: typeof data.priority === 'number' ? data.priority : undefined,
@@ -103,6 +114,24 @@ export const listTagDetails = () =>
   });
 
 export const listTags = async () => (await listTagDetails()).map((tag) => tag.id);
+
+/**
+ * Tag ids are case sensitive: "cib" would be a new tag next to "CIB". Use the
+ * spelling of the owner's existing tag when one matches ignoring case; new
+ * tags are lowercase. Duplicates are dropped.
+ */
+export const canonicalTags = async (tags: string[]) => {
+  const existing = new Map<string, string>();
+  for (const id of await listTags()) existing.set(id.toLowerCase(), id);
+  const result = new Map<string, string>();
+  for (const raw of tags) {
+    const clean = raw.trim().replace(/\s+/g, ' ');
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!result.has(key)) result.set(key, existing.get(key) ?? key);
+  }
+  return Array.from(result.values());
+};
 
 /** Every item of the user, from all collections (collection-group query). */
 export const listAllItems = () =>
@@ -214,4 +243,37 @@ export const createItem = async (item: NewItem) => {
   const ref = await addDoc(collection(db, path), payload);
   cache.delete('items');
   return { id: ref.id, path: `${path}/${ref.id}` };
+};
+
+export interface SavedItemFields {
+  title: string;
+  description: string;
+  tags: string[];
+}
+
+/** The fields the assistant can change on a saved item; null if it was deleted. */
+export const readItem = async (itemPath: string): Promise<SavedItemFields | null> => {
+  await ensureSignedIn();
+  const snapshot = await getDoc(doc(db, itemPath));
+  if (!snapshot.exists()) return null;
+  const data = snapshot.data();
+  return {
+    title: String(data.name ?? ''),
+    description: String(data.description ?? ''),
+    tags: Array.isArray(data.tags) ? data.tags.filter((tag): tag is string => typeof tag === 'string') : [],
+  };
+};
+
+export const updateItem = async (itemPath: string, fields: SavedItemFields) => {
+  await ensureSignedIn();
+  const name = fields.title.trim();
+  await updateDoc(doc(db, itemPath), {
+    name,
+    nameLowercase: name.toLowerCase(),
+    nameTokens: tokenizeName(name),
+    description: fields.description.trim(),
+    tags: fields.tags,
+    updatedAt: serverTimestamp(),
+  });
+  cache.delete('items');
 };

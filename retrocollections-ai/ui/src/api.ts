@@ -67,7 +67,19 @@ export interface Draft {
     error?: string;
     completedAt?: number;
   };
+  /** After Accept: title, description and tags as saved in the collection. */
+  saved?: { title: string; description: string; tags: string[] };
+  /** The saved item was deleted from the collection. */
+  itemMissing?: boolean;
 }
+
+export const hasUnsavedChanges = (draft: Draft) =>
+  Boolean(
+    draft.saved &&
+      (draft.saved.title !== draft.title ||
+        draft.saved.description !== draft.description ||
+        draft.saved.tags.join('\n') !== draft.tags.join('\n'))
+  );
 
 export interface DraftSummary {
   id: string;
@@ -149,6 +161,7 @@ export const api = {
   sendMessage: (id: string, text: string) => request<{ ok: true }>(`/api/drafts/${id}/messages`, json('POST', { text })),
   stop: (id: string) => request<{ ok: true }>(`/api/drafts/${id}/stop`, json('POST')),
   accept: (id: string) => request<Draft>(`/api/drafts/${id}/accept`, json('POST')),
+  saveChanges: (id: string) => request<Draft>(`/api/drafts/${id}/save-changes`, json('POST')),
   collections: (refresh = false) => request<CollectionInfo[]>(`/api/collections${refresh ? '?refresh=1' : ''}`),
   tags: () => request<TagInfo[]>('/api/tags'),
   connectDrive: (returnUrl: string) =>

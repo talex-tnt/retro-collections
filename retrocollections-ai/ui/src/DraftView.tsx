@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { api, itemLink, type Draft, type Status } from './api';
+import { api, hasUnsavedChanges, itemLink, type Draft, type Status } from './api';
 import { goTo } from './App';
 import Chat from './Chat';
 import DraftPanel from './DraftPanel';
@@ -53,6 +53,20 @@ export default function DraftView({ draftId, status }: { draftId: string; status
   }
 
   const locked = draft.status !== 'draft';
+  const unsaved = hasUnsavedChanges(draft);
+  const saveItemChanges = () =>
+    run(async () => {
+      setAccepting(true);
+      try {
+        await api.saveChanges(draft.id);
+      } finally {
+        setAccepting(false);
+      }
+    });
+  const undoChanges = () =>
+    run(async () => {
+      if (draft.saved) await api.updateDraft(draft.id, draft.saved);
+    });
   const accept = () =>
     run(async () => {
       if (
@@ -80,7 +94,23 @@ export default function DraftView({ draftId, status }: { draftId: string; status
     <div className="flex flex-wrap gap-2 items-center">
       {draft.status === 'accepted' ? (
         <>
-          <span className="badge badge-success">Saved to the collection</span>
+          {unsaved ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm btn-success"
+                disabled={accepting || draft.busy}
+                onClick={saveItemChanges}
+              >
+                {accepting ? <span className="loading loading-spinner loading-xs" /> : '✓'} Save changes
+              </button>
+              <button type="button" className="btn btn-sm btn-ghost" disabled={accepting || draft.busy} onClick={undoChanges}>
+                Undo changes
+              </button>
+            </>
+          ) : (
+            <span className="badge badge-success">Saved to the collection</span>
+          )}
           {status && (
             <a className="btn btn-sm btn-primary" href={itemLink(status.siteUrl)}>
               Open the collection
@@ -90,7 +120,9 @@ export default function DraftView({ draftId, status }: { draftId: string; status
             New item
           </button>
           <span className="text-xs opacity-60 basis-full">
-            The photos are on Drive; this draft is removed from here in a few days.
+            {unsaved
+              ? 'Title, description or tags differ from the saved item: press "Save changes" to update it.'
+              : 'Found a mistake? Ask in the chat or edit title, description and tags here, then "Save changes". This draft is removed from here a few days after the last change.'}
           </span>
         </>
       ) : (
@@ -133,6 +165,11 @@ export default function DraftView({ draftId, status }: { draftId: string; status
       </div>
 
       {error && <div className="alert alert-error text-sm mx-2 py-2">{error}</div>}
+      {draft.itemMissing && (
+        <div className="alert alert-warning text-sm mx-2 py-2">
+          This item is no longer in the collection (deleted on the website?): changes can't be saved.
+        </div>
+      )}
       {draft.accept.error && draft.status === 'draft' && (
         <div className="alert alert-error text-sm mx-2 py-2">
           <span className="flex-1">

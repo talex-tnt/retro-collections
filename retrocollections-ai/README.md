@@ -30,6 +30,12 @@ retrocollections-ai container (Node 24)
 - **Accept is resumable:** Drive ids are reserved before uploading and each step is recorded in the draft, so pressing Accept again after an error continues without duplicates.
 - **Drafts** live in `data/drafts/<id>/` (`draft.json` + `photos/`). Claude's session transcripts are in `data/home/.claude/`. Both are inside `~/docker`, so the Pi's nightly backup covers them.
 
+### Fixing an item after Accept
+
+A saved draft stays in the list (for `ACCEPTED_KEEP_DAYS` after its last change). Open it, ask in the chat (e.g. "the tags are wrong") or edit title, description and tags by hand, then press **Save changes**: only those three fields are written to the item. Opening the draft or sending a message reloads them from the collection first, so edits made on the website meanwhile are kept. Photos, preview, collection and Drive folder of a saved item are changed on the website.
+
+Tag ids are case sensitive in Firestore, so tags are matched to the owner's existing ones ignoring case and saved with their spelling ("en" becomes "EN"); new tags are lowercase.
+
 ### Disk usage and cleanup
 
 Everything the service stores lives in `data/` (drafts with their photos, Claude session transcripts, Claude Code's own cache). A housekeeping job runs at start and every 6 hours:

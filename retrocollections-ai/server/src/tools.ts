@@ -3,10 +3,18 @@ import { readFile } from 'node:fs/promises';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 
-import { findSimilarItems, listCollections, listTags } from './collection.js';
+import { canonicalTags, findSimilarItems, listCollections, listTags } from './collection.js';
 import { config } from './config.js';
 import { folderPath, getEntry, listChildren, FOLDER_MIME } from './drive.js';
-import { getDraft, photoFile, resetFolderProgress, updateDraft, type Draft, type DraftPhoto } from './drafts.js';
+import {
+  getDraft,
+  hasUnsavedChanges,
+  photoFile,
+  resetFolderProgress,
+  updateDraft,
+  type Draft,
+  type DraftPhoto,
+} from './drafts.js';
 import { renderPhoto, rotatedSize, type Rotation } from './images.js';
 
 /*
@@ -57,6 +65,13 @@ export const photoForAi = async (draftId: string, photo: DraftPhoto, edited: boo
 
 /** Compact draft state for the AI. */
 export const describeDraft = (draft: Draft) => ({
+  ...(draft.status === 'accepted'
+    ? {
+        savedInCollection: true,
+        unsavedChanges: hasUnsavedChanges(draft),
+        note: SAVED_ONLY_TEXT + ' Changes go live when the owner presses "Save changes".',
+      }
+    : {}),
   title: draft.title,
   description: draft.description,
   tags: draft.tags,
@@ -82,6 +97,16 @@ export const describeDraft = (draft: Draft) => ({
     };
   }),
 });
+
+const SAVED_ONLY_TEXT =
+  'This item is already saved in the collection: from here only the title, description and tags can be changed. ' +
+  'Photos, preview, collection and Drive folder are changed on the website.';
+
+/** Throws for tools that can't change an item that is already saved. */
+const assertNotSaved = async (draftId: string) => {
+  const draft = await getDraft(draftId);
+  if (draft && draft.status !== 'draft') throw new Error(SAVED_ONLY_TEXT);
+};
 
 const findPhoto = (draft: Draft, label: string) => {
   const photo = draft.photos.find((entry) => entry.label === label || entry.id === label);
@@ -134,12 +159,12 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
         },
         async (input) =>
           run(async () => {
+            const tags = input.tags !== undefined ? await canonicalTags(input.tags) : undefined;
+            if (input.previewPhoto !== undefined) await assertNotSaved(draftId);
             const draft = await updateDraft(draftId, (current) => {
               if (input.title !== undefined) current.title = input.title.replace(/[\\/:*?"<>|\n\r\t]/g, ' ').replace(/\s+/g, ' ').trim();
               if (input.description !== undefined) current.description = input.description.trim();
-              if (input.tags !== undefined) {
-                current.tags = Array.from(new Set(input.tags.map((tag) => tag.trim().toLowerCase()).filter(Boolean)));
-              }
+              if (tags !== undefined) current.tags = tags;
               if (input.notes !== undefined) current.notes = input.notes.trim();
               if (input.previewPhoto !== undefined) current.previewPhotoId = findPhoto(current, input.previewPhoto).id;
             });
@@ -162,6 +187,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
         },
         async (input) =>
           run(async () => {
+            await assertNotSaved(draftId);
             const draft = await updateDraft(draftId, (current) => {
               const photo = findPhoto(current, input.photo);
               if (input.rotation !== undefined && input.rotation !== photo.rotation) {
@@ -204,6 +230,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
         },
         async ({ collectionId, newName, visibility }) =>
           run(async () => {
+            await assertNotSaved(draftId);
             let chosen: Draft['collection'];
             if (collectionId) {
               const found = (await listCollections()).find((entry) => entry.id === collectionId);
@@ -292,6 +319,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
         },
         async ({ parentFolderId, newFolders, folderName }) =>
           run(async () => {
+            await assertNotSaved(draftId);
             const entry = await getEntry(parentFolderId);
             if (entry.mimeType !== FOLDER_MIME) return fail(`${entry.name} is not a folder.`);
             const parentPath = await folderPath(parentFolderId);

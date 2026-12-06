@@ -89,7 +89,22 @@ export interface Draft {
   notes: string;
   messages: ChatMessage[];
   accept: AcceptState;
+  /**
+   * After Accept: title, description and tags as they are in the collection.
+   * The draft can still be edited (by hand or in the chat); "Save changes"
+   * writes the differences to the item.
+   */
+  saved?: { title: string; description: string; tags: string[] };
 }
+
+/** True when a saved draft's title, description or tags differ from the item. */
+export const hasUnsavedChanges = (draft: Draft) =>
+  Boolean(
+    draft.saved &&
+      (draft.saved.title !== draft.title ||
+        draft.saved.description !== draft.description ||
+        draft.saved.tags.join('\n') !== draft.tags.join('\n'))
+  );
 
 const draftsDir = path.join(config.dataDir, 'drafts');
 const draftDir = (id: string) => path.join(draftsDir, id);

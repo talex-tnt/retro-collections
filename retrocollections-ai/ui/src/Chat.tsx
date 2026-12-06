@@ -19,7 +19,7 @@ export default function Chat({
   const [sending, setSending] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const locked = draft.status !== 'draft';
+  const locked = draft.status === 'accepting';
   const hasNewPhotos = draft.photos.some((photo) => !photo.seenByAi) || pendingUploads > 0;
   const canSend = !locked && !draft.busy && !sending && (text.trim().length > 0 || hasNewPhotos);
 
@@ -133,7 +133,13 @@ export default function Chat({
         <textarea
           className="textarea textarea-bordered flex-1 min-h-11 text-base"
           rows={1}
-          placeholder={locked ? 'Draft saved' : 'e.g. "the crop of p2 cuts the box"'}
+          placeholder={
+            locked
+              ? 'Saving…'
+              : draft.status === 'accepted'
+                ? 'Fix the saved item, e.g. "the tags are wrong"'
+                : 'e.g. "the crop of p2 cuts the box"'
+          }
           value={text}
           disabled={locked}
           onChange={(event) => setText(event.target.value)}
