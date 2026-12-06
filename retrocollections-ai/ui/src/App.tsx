@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { api, type Status } from './api';
 import DraftList from './DraftList';
+import DriveReconnect from './DriveReconnect';
 import DraftView from './DraftView';
 
 const readRoute = () => {
@@ -24,20 +25,45 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  // Back from Google's consent screen: ?driveAuth=connected|error.
+  const [driveNotice] = useState(() => {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get('driveAuth');
+    if (!result) return null;
+    const reason = url.searchParams.get('driveAuthError');
+    url.searchParams.delete('driveAuth');
+    url.searchParams.delete('driveAuthError');
+    window.history.replaceState(null, '', url.toString());
+    return result === 'connected'
+      ? { ok: true, text: 'Google Drive connected.' }
+      : { ok: false, text: `Google Drive was not connected${reason ? ` (${reason})` : ''}. Try again.` };
+  });
+  const [showNotice, setShowNotice] = useState(Boolean(driveNotice));
+
   useEffect(() => {
-    api
-      .status()
-      .then(setStatus)
-      .catch((error: Error) => setStatusError(error.message));
+    const load = () =>
+      api
+        .status()
+        .then((value) => {
+          setStatus(value);
+          setStatusError(null);
+        })
+        .catch((error: Error) => setStatusError(error.message));
+    void load();
+    // Refresh when coming back to the tab, e.g. after reconnecting Drive.
+    const onVisible = () => document.visibilityState === 'visible' && void load();
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), 2 * 60 * 1000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
+    };
   }, []);
+  const driveBroken = Boolean(status && (status.driveError || (status.drive && !status.drive.connected)));
 
   const problems = [
     ...(status?.missingSetup.map((item) => `Missing setup: ${item}`) ?? []),
     ...(status?.userError ? [`Firebase sign-in failed: ${status.userError}`] : []),
-    ...(status?.driveError ? [`Drive: ${status.driveError}`] : []),
-    ...(status?.drive && !status.drive.connected
-      ? ['Google Drive is not connected: on the website open the user menu → "Connect Google Drive".']
-      : []),
     ...(statusError ? [`The server is not responding: ${statusError}`] : []),
     ...(status?.storage && status.storage.usedMb > status.storage.maxMb * 0.9
       ? [`Almost out of space: ${status.storage.usedMb} MB of ${status.storage.maxMb} MB used. Save or delete some drafts.`]
@@ -59,6 +85,30 @@ export default function App() {
           </a>
         )}
       </header>
+
+      {showNotice && driveNotice && (
+        <div className="px-3 pt-3">
+          <div role="status" className={`alert ${driveNotice.ok ? 'alert-success' : 'alert-error'} text-sm py-2`}>
+            <span className="flex-1">{driveNotice.text}</span>
+            <button type="button" className="btn btn-xs btn-ghost" onClick={() => setShowNotice(false)}>
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {driveBroken && (
+        <div className="px-3 pt-3">
+          <div role="alert" className="alert alert-warning text-sm py-2 flex flex-wrap">
+            <span className="flex-1 min-w-48">
+              Google Drive is not connected or Google revoked the access
+              {status?.driveError ? ` (${status.driveError})` : ''}. Reconnect it with the Google account that holds
+              the collection photos{status?.user?.email ? ` (usually ${status.user.email})` : ''}.
+            </span>
+            <DriveReconnect />
+          </div>
+        </div>
+      )}
 
       {problems.length > 0 && (
         <div className="p-3 space-y-2">

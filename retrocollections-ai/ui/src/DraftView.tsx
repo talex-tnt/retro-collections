@@ -4,6 +4,7 @@ import { api, itemLink, type Draft, type Status } from './api';
 import { goTo } from './App';
 import Chat from './Chat';
 import DraftPanel from './DraftPanel';
+import DriveReconnect from './DriveReconnect';
 import { removeDraftJobs } from './uploadQueue';
 import { useLiveDrafts } from './useLiveDrafts';
 import { useUploads } from './useUploads';
@@ -134,7 +135,10 @@ export default function DraftView({ draftId, status }: { draftId: string; status
       {error && <div className="alert alert-error text-sm mx-2 py-2">{error}</div>}
       {draft.accept.error && draft.status === 'draft' && (
         <div className="alert alert-error text-sm mx-2 py-2">
-          Saving failed: {draft.accept.error}. You can try again: it continues where it stopped.
+          <span className="flex-1">
+            Saving failed: {draft.accept.error}. You can try again: it continues where it stopped.
+          </span>
+          {/drive/i.test(draft.accept.error) && /connect|revoked/i.test(draft.accept.error) && <DriveReconnect />}
         </div>
       )}
 

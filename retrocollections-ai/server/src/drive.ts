@@ -40,7 +40,7 @@ const getAccessToken = async (force = false) => {
   if (!response.ok || !body.accessToken) {
     if (body.code === 'DRIVE_NOT_CONNECTED') {
       throw new DriveError(
-        'Google Drive is not connected. Open the website, user menu → "Connect Google Drive".',
+        'Google Drive is not connected or Google revoked the access. Press "Reconnect Google Drive" at the top of the page (or on the website: user menu → "Connect Google Drive").',
         response.status,
         body.code
       );
@@ -201,4 +201,21 @@ export const driveStatus = async () => {
     headers: { Authorization: `Bearer ${await getIdToken()}` },
   });
   return (await response.json()) as { connected: boolean; googleEmail?: string | null };
+};
+
+/**
+ * Starts the Google consent that stores a new Drive refresh token for the
+ * user (same flow as the website's "Connect Google Drive"). Google sends the
+ * browser back to `returnUrl` with ?driveAuth=connected|error.
+ */
+export const startDriveConnect = async (returnUrl: string) => {
+  const response = await fetch(`${config.backendUrl}/drive-oauth-start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await getIdToken()}` },
+    body: JSON.stringify({ returnUrl }),
+  });
+  const body = (await response.json().catch(() => ({}))) as { url?: string; error?: string };
+  if (!response.ok || !body.url) throw new DriveError(body.error ?? 'Could not start Google sign-in.', response.status);
+  token = null;
+  return body.url;
 };

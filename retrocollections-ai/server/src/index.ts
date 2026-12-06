@@ -10,7 +10,7 @@ import { acceptDraft, validateForAccept } from './accept.js';
 import { isRunning, runTurn, stopTurn } from './agent.js';
 import { clearCollectionCache, listCollections, listTagDetails } from './collection.js';
 import { config, missingSetup } from './config.js';
-import { driveStatus, folderPath, listChildren } from './drive.js';
+import { driveStatus, folderPath, listChildren, startDriveConnect } from './drive.js';
 import {
   addMessage,
   createDraft,
@@ -130,6 +130,14 @@ app.get(
     const id = String(req.query.id || config.driveRootFolderId);
     const [children, pathText] = await Promise.all([listChildren(id), id === 'root' ? '' : folderPath(id)]);
     res.json({ id, path: pathText, folders: children.map(({ id: childId, name }) => ({ id: childId, name })) });
+  })
+);
+
+app.post(
+  '/api/drive/connect',
+  route(async (req, res) => {
+    const returnUrl = String(req.body?.returnUrl ?? '');
+    res.json({ url: await startDriveConnect(returnUrl) });
   })
 );
 

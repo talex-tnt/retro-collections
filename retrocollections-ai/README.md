@@ -134,8 +134,8 @@ Code map:
 
 ## Troubleshooting
 
-- **"Google Drive non è collegato"**: press Connect Google Drive on the website (same environment and user as `USER_UID`). If Google revoked the grant, connect again.
+- **Google Drive not connected / access revoked**: the page shows a banner with **Reconnect Google Drive** (the assistant also points to it when a Drive call fails). It runs Google's consent for the `USER_UID` user and comes back to the same page; pick the Google account that holds the collection photos. Same as user menu → Connect Google Drive on the website. With the OAuth app "In production" the connection doesn't expire by itself; it ends if you revoke it in your Google account, change the password, or don't use it for 6 months.
 - **Firebase sign-in fails**: check `USER_UID` and that the right service account file exists for `APP_ENV`; the user needs the `enabled` (or `admin`) claim.
-- **The assistant answers with an authentication error**: the Claude token expired or was revoked; create a new one with `claude setup-token` and update `secrets/claude.env`, then `docker compose up -d` in the stack folder.
+- **The assistant answers with an authentication error** (Claude token): the Claude token expired or was revoked; create a new one with `claude setup-token` and update `secrets/claude.env`, then `docker compose up -d` in the stack folder.
 - **Logs**: `ssh talex@rasp-pi4.local 'cd ~/docker/retrocollections-ai && docker compose logs -f'`.
 - **Stuck "busy" draft** after a crash: restarting the container resets it.

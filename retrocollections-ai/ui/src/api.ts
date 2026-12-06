@@ -147,6 +147,8 @@ export const api = {
   accept: (id: string) => request<Draft>(`/api/drafts/${id}/accept`, json('POST')),
   collections: (refresh = false) => request<CollectionInfo[]>(`/api/collections${refresh ? '?refresh=1' : ''}`),
   tags: () => request<TagInfo[]>('/api/tags'),
+  connectDrive: (returnUrl: string) =>
+    request<{ url: string }>('/api/drive/connect', json('POST', { returnUrl })),
   folders: (id?: string) =>
     request<{ id: string; path: string; folders: { id: string; name: string }[] }>(
       `/api/drive/folders${id ? `?id=${encodeURIComponent(id)}` : ''}`

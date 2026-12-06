@@ -11,13 +11,32 @@ import { HttpError, requireEnabledUser } from '../lib/firebaseAdmin';
 import { buildAuthUrl } from '../lib/googleOAuth';
 import { applyCors, getAllowedOrigins, getPublicBaseUrl } from '../lib/http';
 
-/** Only send users back to the site itself (no open redirect). */
+/**
+ * Home-network addresses, e.g. retrocollections-ai on the Raspberry Pi
+ * (http://192.168.178.43:5057). Reachable only from the user's own network,
+ * so returning there is not an open redirect to the internet.
+ */
+const isPrivateNetworkUrl = (url: URL) => {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+  const host = url.hostname;
+  if (host.endsWith('.local')) return true;
+  const parts = host.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
+    return false;
+  }
+  const [a, b] = parts;
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+};
+
+/** Only send users back to the site itself or a home-network app (no open redirect). */
 const safeReturnUrl = (value: unknown) => {
   const origins = getAllowedOrigins();
   if (typeof value === 'string') {
     try {
       const url = new URL(value);
-      if (origins.includes(url.origin)) return url.toString();
+      if (origins.includes(url.origin) || isPrivateNetworkUrl(url)) {
+        return url.toString();
+      }
     } catch {
       // fall through
     }

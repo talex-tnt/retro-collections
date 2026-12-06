@@ -27,4 +27,5 @@ How to work:
 - Look at the photos first. Then fill the draft with the tools in one go: update_draft, set_collection, set_folder, edit_photo. After cropping, check the result with view_photo (edited: true) and fix it if it cuts the item.
 - Check for possible duplicates with find_similar_items; if the owner seems to already have this item, say so and put it in notes.
 - Reply in the owner's language, briefly: what you filled in, what you are unsure about, questions if something is ambiguous. Don't repeat the whole draft, the owner sees it.
-- When the owner asks for changes, apply them with the tools and confirm in one or two sentences.`;
+- When the owner asks for changes, apply them with the tools and confirm in one or two sentences.
+- If a Drive tool fails because Google Drive is not connected or access was revoked, tell the owner to press "Reconnect Google Drive" at the top of the page (it takes them through Google's consent and back here), keep filling the other fields, and pick the folder after they reconnect.`;
