@@ -9,7 +9,8 @@ import multer from 'multer';
 import { acceptDraft, validateForAccept } from './accept.js';
 import { isRunning, runTurn, stopTurn } from './agent.js';
 import { clearCollectionCache, listCollections, listTagDetails } from './collection.js';
-import { claudeTokenStatus, config, missingSetup } from './config.js';
+import { cancelClaudeRenewal, claudeTokenStatus, finishClaudeRenewal, startClaudeRenewal } from './claudeAuth.js';
+import { config, missingSetup } from './config.js';
 import { driveStatus, folderPath, listChildren, startDriveConnect } from './drive.js';
 import {
   addMessage,
@@ -110,6 +111,35 @@ app.get(
       }
     }
     res.json(status);
+  })
+);
+
+// --- Claude token renewal (see claudeAuth.ts) --------------------------------
+
+app.post(
+  '/api/claude-token/start',
+  route(async (_req, res) => {
+    res.json(await startClaudeRenewal());
+  })
+);
+
+app.post(
+  '/api/claude-token/finish',
+  route(async (req, res) => {
+    const code = typeof req.body?.code === 'string' ? req.body.code : '';
+    try {
+      res.json(await finishClaudeRenewal(code));
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  })
+);
+
+app.post(
+  '/api/claude-token/cancel',
+  route(async (_req, res) => {
+    cancelClaudeRenewal();
+    res.json({ ok: true });
   })
 );
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { api, type Status } from './api';
 import DraftList from './DraftList';
+import ClaudeTokenRenew from './ClaudeTokenRenew';
 import DriveReconnect from './DriveReconnect';
 import DraftView from './DraftView';
 
@@ -40,16 +41,18 @@ export default function App() {
   });
   const [showNotice, setShowNotice] = useState(Boolean(driveNotice));
 
+  const reloadStatus = () =>
+    void api
+      .status()
+      .then((value) => {
+        setStatus(value);
+        setStatusError(null);
+      })
+      .catch((error: Error) => setStatusError(error.message));
+
   useEffect(() => {
-    const load = () =>
-      api
-        .status()
-        .then((value) => {
-          setStatus(value);
-          setStatusError(null);
-        })
-        .catch((error: Error) => setStatusError(error.message));
-    void load();
+    const load = reloadStatus;
+    load();
     // Refresh when coming back to the tab, e.g. after reconnecting Drive.
     const onVisible = () => document.visibilityState === 'visible' && void load();
     document.addEventListener('visibilitychange', onVisible);
@@ -112,18 +115,14 @@ export default function App() {
 
       {status?.claudeToken && status.claudeToken.daysLeft < 30 && (
         <div className="px-3 pt-3">
-          <div role="alert" className={`alert ${status.claudeToken.daysLeft < 0 ? 'alert-error' : 'alert-warning'} text-sm py-2 block`}>
+          <div role="alert" className={`alert ${status.claudeToken.daysLeft < 0 ? 'alert-error' : 'alert-warning'} text-sm py-2 block space-y-2`}>
             <p>
               {status.claudeToken.daysLeft < 0
                 ? 'The Claude token has expired: the assistant cannot answer until you renew it.'
                 : `The Claude token expires in ${status.claudeToken.daysLeft} day(s) (${status.claudeToken.expiresAt.slice(0, 10)}).`}{' '}
-              Renew it with one command, on the Raspberry Pi:
+              Renewing takes a minute: press the button, sign in to Claude, paste the code back.
             </p>
-            <code className="block my-1 select-all break-all">~/docker/retrocollections-ai/renew-claude-token.sh</code>
-            <p className="opacity-80">
-              or from the Mac: <code className="select-all">retrocollections-ai/scripts/deploy.sh --renew-claude-token</code>.
-              Open the link it prints, sign in to Claude, paste the code back: it saves the token and restarts.
-            </p>
+            <ClaudeTokenRenew onDone={reloadStatus} />
           </div>
         </div>
       )}

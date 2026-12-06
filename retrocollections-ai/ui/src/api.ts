@@ -93,7 +93,7 @@ export interface Status {
   userError?: string;
   drive?: { connected: boolean; googleEmail?: string | null };
   driveError?: string;
-  claudeToken?: { createdAt: string; expiresAt: string; daysLeft: number } | null;
+  claudeToken?: { createdAt: string; expiresAt: string; daysLeft: number; renewing: boolean } | null;
 }
 
 export interface TagInfo {
@@ -130,6 +130,9 @@ const json = (method: string, body?: unknown): RequestInit => ({
 
 export const api = {
   status: () => request<Status>('/api/status'),
+  startClaudeRenewal: () => request<{ url: string }>('/api/claude-token/start', json('POST')),
+  finishClaudeRenewal: (code: string) => request<Status['claudeToken']>('/api/claude-token/finish', json('POST', { code })),
+  cancelClaudeRenewal: () => request<{ ok: true }>('/api/claude-token/cancel', json('POST')),
   drafts: () => request<DraftSummary[]>('/api/drafts'),
   draft: (id: string) => request<Draft>(`/api/drafts/${id}`),
   createDraft: (model?: string) => request<Draft>('/api/drafts', json('POST', { model })),

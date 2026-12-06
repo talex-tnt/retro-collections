@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Renews the Claude token used by retrocollections-ai (it lasts one year).
+# The easiest way is the "Renew Claude token" button in the page; this script
+# is the terminal alternative.
 #
 # Run it on the Raspberry Pi:   ~/docker/retrocollections-ai/renew-claude-token.sh
 # or from the Mac:              ./scripts/deploy.sh --renew-claude-token
@@ -59,6 +61,8 @@ TMP="$(mktemp "$SECRETS/.claude.env.XXXXXX")"
 } > "$TMP"
 chmod 600 "$TMP"
 mv "$TMP" "$TARGET"
+# A token renewed from the page (data/auth/) would take precedence: drop it.
+rm -f "$DIR/data/auth/claude-token.json"
 echo "Saved the new token in $TARGET (the old one is in claude.env.bak)."
 
 if [[ -f "$DIR/docker-compose.yml" ]]; then

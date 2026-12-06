@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { api, type Draft, type Status } from './api';
+import ClaudeTokenRenew from './ClaudeTokenRenew';
 import { waitForDraft } from './uploadQueue';
 
 export default function Chat({
@@ -94,6 +95,11 @@ export default function Chat({
                 }`}
               >
                 {message.text || (mine ? '(no text)' : '')}
+                {message.role === 'error' && /Renew Claude token/.test(message.text) && (
+                  <div className="mt-2 text-base-content bg-base-100 rounded p-2">
+                    <ClaudeTokenRenew />
+                  </div>
+                )}
                 {mine && message.photoIds && message.photoIds.length > 0 && (
                   <div className="text-[11px] opacity-70 mt-1">📷 {message.photoIds.map(photoLabel).join(', ')}</div>
                 )}

@@ -3,7 +3,8 @@ import path from 'node:path';
 
 import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
-import { CLAUDE_TOKEN_HELP, config } from './config.js';
+import { CLAUDE_TOKEN_HELP, currentClaudeToken } from './claudeAuth.js';
+import { config } from './config.js';
 import { addMessage, getDraft, updateDraft } from './drafts.js';
 import { SYSTEM_PROMPT } from './prompt.js';
 import { createDraftTools, describeDraft, photoForAi } from './tools.js';
@@ -116,7 +117,11 @@ export const runTurn = async (draftId: string, userText: string) => {
         permissionMode: 'dontAsk',
         settingSources: [],
         maxTurns: 40,
-        env: { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: `retrocollections-ai/${config.version}` },
+        env: {
+          ...process.env,
+          ...(currentClaudeToken() ? { CLAUDE_CODE_OAUTH_TOKEN: currentClaudeToken() } : {}),
+          CLAUDE_AGENT_SDK_CLIENT_APP: `retrocollections-ai/${config.version}`,
+        },
       },
     });
 
