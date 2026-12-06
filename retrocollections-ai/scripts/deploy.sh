@@ -5,6 +5,8 @@
 #   ./scripts/deploy.sh --allow-dirty   also ship uncommitted changes (marked "-dirty")
 #   ./scripts/deploy.sh --rollback      go back to the image that ran before the last deploy
 #   ./scripts/deploy.sh --status        show /health and the container state
+#   ./scripts/deploy.sh --renew-claude-token
+#                                       renew the yearly Claude token on the Pi
 #
 # Env: PI_HOST (default talex@rasp-pi4.local), PI_DIR (default docker/retrocollections-ai,
 # relative to the Pi user's home).
@@ -21,7 +23,8 @@ for arg in "$@"; do
     --allow-dirty) ALLOW_DIRTY=1 ;;
     --rollback) MODE="rollback" ;;
     --status) MODE="status" ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    --renew-claude-token) MODE="renew" ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -45,6 +48,12 @@ wait_for_health() {
 if [[ "$MODE" == "status" ]]; then
   remote "cd $PI_DIR && docker compose ps && curl -fsS http://127.0.0.1:5057/health && echo"
   exit 0
+fi
+
+if [[ "$MODE" == "renew" ]]; then
+  # Interactive: the script on the Pi prints a link and waits for the code.
+  scp -q "$APP_DIR/scripts/renew-claude-token.sh" "$PI_HOST:$PI_DIR/renew-claude-token.sh"
+  exec ssh -t "$PI_HOST" "$PI_DIR/renew-claude-token.sh"
 fi
 
 if [[ "$MODE" == "rollback" ]]; then
@@ -88,6 +97,7 @@ rsync -az --delete \
   --exclude data --exclude secrets --exclude .env \
   "$APP_DIR/" "$PI_HOST:$PI_DIR/app/"
 scp -q deploy/docker-compose.yml "$PI_HOST:$PI_DIR/docker-compose.yml"
+scp -q scripts/renew-claude-token.sh "$PI_HOST:$PI_DIR/renew-claude-token.sh"
 
 remote "cd $PI_DIR \
   && (docker image inspect retrocollections-ai:current >/dev/null 2>&1 \

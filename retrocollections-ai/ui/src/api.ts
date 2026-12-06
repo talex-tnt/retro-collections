@@ -93,6 +93,7 @@ export interface Status {
   userError?: string;
   drive?: { connected: boolean; googleEmail?: string | null };
   driveError?: string;
+  claudeToken?: { createdAt: string; expiresAt: string; daysLeft: number } | null;
 }
 
 export interface TagInfo {

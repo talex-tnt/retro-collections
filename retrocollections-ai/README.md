@@ -61,7 +61,7 @@ Prerequisites: Docker with Compose on the Pi, SSH access (`ssh talex@rasp-pi4.lo
    ```
    Put in `secrets/`:
    - `firebase-service-account-dev.json` and/or `firebase-service-account-prod.json` (Firebase console → Project settings → Service accounts → Generate new private key; the same files as `firebase-admin/retro-collections-{dev,prod}.json`).
-   - `claude.env` with one line `CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-…`. Create the token with `claude setup-token` on any computer where Claude Code is logged in to your subscription (valid one year). Write it in the file on the Pi directly; don't paste it in chats.
+   - `claude.env` with one line `CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-…`. Easiest: after the first deploy run `./scripts/deploy.sh --renew-claude-token`, which creates it (see [Renewing the tokens](#renewing-the-tokens)). Or create the token with `claude setup-token` on any computer logged in to your subscription (valid one year) and write it in the file on the Pi directly; don't paste it in chats.
    ```sh
    chmod 600 ~/docker/retrocollections-ai/secrets/*
    ```
@@ -94,7 +94,26 @@ Layout on the Pi:
   secrets/             claude.env, firebase-service-account-*.json (700/600)
   data/                drafts, photos, Claude sessions
   app/                 sources (overwritten by every deploy)
+  renew-claude-token.sh  copied from scripts/ (see below)
 ```
+
+## Renewing the tokens
+
+**Claude token (once a year).** The token from `claude setup-token` lasts one year. The page shows a banner 30 days before it expires, and the chat tells you if Claude refuses it. To renew, run one command, either on the Pi:
+
+```sh
+~/docker/retrocollections-ai/renew-claude-token.sh
+```
+
+or from the Mac, in `retrocollections-ai/`:
+
+```sh
+./scripts/deploy.sh --renew-claude-token
+```
+
+It runs `claude setup-token` on the Pi (Claude Code is installed there in `~/.local/bin/claude`): open the link it prints, sign in with the Claude account, paste the code back. The script picks up the new token by itself (if it can't, it asks you to paste it, hidden), writes `secrets/claude.env` with the token and its creation date (`CLAUDE_TOKEN_CREATED`, used for the expiry banner), keeps the old file as `claude.env.bak`, and restarts the container. The token stays on the Pi.
+
+**Google Drive: nothing to renew.** The Pi holds no Drive token. It asks the website backend for a one-hour access token whenever it needs one, and the backend mints it from the refresh token stored when you pressed **Connect Google Drive**. That connection doesn't expire by itself; it only ends if you revoke it in your Google account, change the Google password, or don't use it for 6 months. Then the page shows **Reconnect Google Drive**.
 
 ## Configuration
 
@@ -136,6 +155,6 @@ Code map:
 
 - **Google Drive not connected / access revoked**: the page shows a banner with **Reconnect Google Drive** (the assistant also points to it when a Drive call fails). It runs Google's consent for the `USER_UID` user and comes back to the same page; pick the Google account that holds the collection photos. Same as user menu → Connect Google Drive on the website. With the OAuth app "In production" the connection doesn't expire by itself; it ends if you revoke it in your Google account, change the password, or don't use it for 6 months.
 - **Firebase sign-in fails**: check `USER_UID` and that the right service account file exists for `APP_ENV`; the user needs the `enabled` (or `admin`) claim.
-- **The assistant answers with an authentication error** (Claude token): the Claude token expired or was revoked; create a new one with `claude setup-token` and update `secrets/claude.env`, then `docker compose up -d` in the stack folder.
+- **The assistant answers with an authentication error** (Claude token): the token expired or was revoked. Renew it as described in [Renewing the tokens](#renewing-the-tokens).
 - **Logs**: `ssh talex@rasp-pi4.local 'cd ~/docker/retrocollections-ai && docker compose logs -f'`.
 - **Stuck "busy" draft** after a crash: restarting the container resets it.

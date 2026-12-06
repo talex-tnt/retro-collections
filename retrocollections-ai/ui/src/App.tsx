@@ -110,6 +110,24 @@ export default function App() {
         </div>
       )}
 
+      {status?.claudeToken && status.claudeToken.daysLeft < 30 && (
+        <div className="px-3 pt-3">
+          <div role="alert" className={`alert ${status.claudeToken.daysLeft < 0 ? 'alert-error' : 'alert-warning'} text-sm py-2 block`}>
+            <p>
+              {status.claudeToken.daysLeft < 0
+                ? 'The Claude token has expired: the assistant cannot answer until you renew it.'
+                : `The Claude token expires in ${status.claudeToken.daysLeft} day(s) (${status.claudeToken.expiresAt.slice(0, 10)}).`}{' '}
+              Renew it with one command, on the Raspberry Pi:
+            </p>
+            <code className="block my-1 select-all break-all">~/docker/retrocollections-ai/renew-claude-token.sh</code>
+            <p className="opacity-80">
+              or from the Mac: <code className="select-all">retrocollections-ai/scripts/deploy.sh --renew-claude-token</code>.
+              Open the link it prints, sign in to Claude, paste the code back: it saves the token and restarts.
+            </p>
+          </div>
+        </div>
+      )}
+
       {problems.length > 0 && (
         <div className="p-3 space-y-2">
           {problems.map((problem) => (

@@ -9,7 +9,7 @@ import multer from 'multer';
 import { acceptDraft, validateForAccept } from './accept.js';
 import { isRunning, runTurn, stopTurn } from './agent.js';
 import { clearCollectionCache, listCollections, listTagDetails } from './collection.js';
-import { config, missingSetup } from './config.js';
+import { claudeTokenStatus, config, missingSetup } from './config.js';
 import { driveStatus, folderPath, listChildren, startDriveConnect } from './drive.js';
 import {
   addMessage,
@@ -95,6 +95,7 @@ app.get(
       siteUrl: config.siteUrl,
       missingSetup: missing,
       storage: await storageStatus(),
+      claudeToken: claudeTokenStatus(),
     };
     if (missing.length === 0) {
       try {

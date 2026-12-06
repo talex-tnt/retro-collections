@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
-import { config } from './config.js';
+import { CLAUDE_TOKEN_HELP, config } from './config.js';
 import { addMessage, getDraft, updateDraft } from './drafts.js';
 import { SYSTEM_PROMPT } from './prompt.js';
 import { createDraftTools, describeDraft, photoForAi } from './tools.js';
@@ -21,6 +21,15 @@ export const isRunning = (draftId: string) => running.has(draftId);
 export const stopTurn = (draftId: string) => running.get(draftId)?.abort();
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+// Claude refused the token (expired, revoked or mistyped).
+const isAuthError = (text: string) =>
+  /\b401\b|authenticat|oauth token|invalid.{0,20}(api key|token|x-api-key)|token.{0,20}(expired|revoked)|please run \/login/i.test(
+    text
+  );
+
+const failure = (text: string) =>
+  isAuthError(text) ? `Assistant error: ${text}\n\n${CLAUDE_TOKEN_HELP}` : `Assistant error: ${text}`;
 
 const buildMessage = async (draftId: string, userText: string): Promise<SDKUserMessage> => {
   const draft = await getDraft(draftId);
@@ -117,6 +126,18 @@ export const runTurn = async (draftId: string, userText: string) => {
           current.sessionId = event.session_id;
         });
       } else if (event.type === 'assistant') {
+        if (event.error === 'authentication_failed') {
+          // Claude Code reports a refused token as a synthetic assistant reply.
+          const text = event.message.content
+            .map((block) => (block.type === 'text' ? block.text : ''))
+            .join(' ')
+            .trim();
+          await addMessage(draftId, {
+            role: 'error',
+            text: `Assistant error: ${text || 'authentication failed'}\n\n${CLAUDE_TOKEN_HELP}`,
+          });
+          continue;
+        }
         for (const block of event.message.content) {
           if (block.type === 'text' && block.text.trim()) {
             await addMessage(draftId, { role: 'assistant', text: block.text.trim() });
@@ -127,7 +148,7 @@ export const runTurn = async (draftId: string, userText: string) => {
         }
       } else if (event.type === 'result' && event.subtype !== 'success') {
         const detail = 'errors' in event && Array.isArray(event.errors) ? event.errors.join('; ') : event.subtype;
-        await addMessage(draftId, { role: 'error', text: `Assistant error: ${detail}` });
+        await addMessage(draftId, { role: 'error', text: failure(detail) });
       }
     }
   } catch (error) {
@@ -135,7 +156,7 @@ export const runTurn = async (draftId: string, userText: string) => {
       await addMessage(draftId, { role: 'activity', text: 'Stopped' });
     } else {
       console.error(`[agent] draft ${draftId}:`, error);
-      await addMessage(draftId, { role: 'error', text: `Assistant error: ${errorText(error)}` });
+      await addMessage(draftId, { role: 'error', text: failure(errorText(error)) });
     }
   } finally {
     running.delete(draftId);

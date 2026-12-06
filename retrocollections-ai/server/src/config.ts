@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 export type AppEnv = 'dev' | 'prod';
@@ -107,3 +107,32 @@ export const missingSetup = () => {
   }
   return missing;
 };
+
+/*
+ * The Claude token from `claude setup-token` lasts one year. Its creation date
+ * is CLAUDE_TOKEN_CREATED (written by scripts/renew-claude-token.sh), or else
+ * the date secrets/claude.env was last changed.
+ */
+export const claudeTokenStatus = () => {
+  if (!process.env.CLAUDE_CODE_OAUTH_TOKEN) return null;
+  let created = Date.parse(process.env.CLAUDE_TOKEN_CREATED ?? '');
+  if (Number.isNaN(created)) {
+    try {
+      created = statSync(path.join(secretsDir, 'claude.env')).mtimeMs;
+    } catch {
+      return null;
+    }
+  }
+  const expiresAt = created + 365 * 24 * 60 * 60 * 1000;
+  return {
+    createdAt: new Date(created).toISOString(),
+    expiresAt: new Date(expiresAt).toISOString(),
+    daysLeft: Math.floor((expiresAt - Date.now()) / (24 * 60 * 60 * 1000)),
+  };
+};
+
+/** Shown when Claude refuses the token. */
+export const CLAUDE_TOKEN_HELP =
+  'The Claude token has expired or was revoked. Renew it with one command, then retry: ' +
+  'on the Raspberry Pi run ~/docker/retrocollections-ai/renew-claude-token.sh ' +
+  '(or from the Mac: retrocollections-ai/scripts/deploy.sh --renew-claude-token).';
