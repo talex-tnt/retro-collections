@@ -3,10 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 
+import { openItemDraft } from './accept.js';
 import { canonicalTags, findSimilarItems, listCollections, listTags } from './collection.js';
 import { config } from './config.js';
 import { downloadFile, folderPath, getEntry, listChildren, FOLDER_MIME } from './drive.js';
 import {
+  addMessage,
   getDraft,
   hasUnsavedChanges,
   photoFile,
@@ -291,7 +293,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
 
       tool(
         'find_similar_items',
-        "Searches the owner's items by words of the name or tags. Shows each item's collection and the Drive folder that contains its photo folder, to learn where similar items go.",
+        "Searches the owner's items by name or tags (tolerates partial words, typos and abbreviations like \"re\" for Resident Evil). Shows each item's collection and the Drive folder that contains its photo folder, to learn where similar items go. Also use it when the owner asks to find an item.",
         { query: z.string().describe('e.g. "crash bandicoot ps1"'), withFolders: z.boolean().default(true) },
         async ({ query, withFolders }) =>
           run(async () => {
@@ -300,6 +302,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
             const names = new Map(collections.map((entry) => [entry.id, entry.name]));
             const result = [];
             for (const [index, item] of items.entries()) {
+              // itemId: for open_item.
               let parentFolder: { id: string; path: string } | undefined;
               if (withFolders && index < 8 && item.imageFolder?.id) {
                 try {
@@ -311,6 +314,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
                 }
               }
               result.push({
+                itemId: item.id,
                 name: item.name,
                 description: item.description,
                 tags: item.tags,
@@ -319,6 +323,24 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
               });
             }
             return text(result.length ? result : 'No similar items.');
+          })
+      ),
+
+      tool(
+        'open_item',
+        'Puts a button in the chat that opens an existing item (found with find_similar_items) in its own chat, where the owner can fix its title, description or tags. Use it when the owner asks to find, open or fix an item other than this draft.',
+        { itemId: z.string().describe('itemId from find_similar_items') },
+        async ({ itemId }) =>
+          run(async () => {
+            const draft = await getDraft(draftId);
+            const opened = await openItemDraft({ id: itemId }, draft?.model ?? config.defaultModel);
+            if (opened.id === draftId) return text('That is the item of this chat.');
+            await addMessage(draftId, {
+              role: 'activity',
+              text: `Open "${opened.title}"`,
+              link: { draftId: opened.id, label: opened.title },
+            });
+            return text(`A button to open "${opened.title}" is now in the chat.`);
           })
       ),
 

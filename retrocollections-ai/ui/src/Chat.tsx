@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { api, type Draft, type Status } from './api';
+import { goTo } from './App';
 import ClaudeTokenRenew from './ClaudeTokenRenew';
 import { waitForDraft } from './uploadQueue';
 
@@ -79,6 +80,16 @@ export default function Chat({
           </p>
         )}
         {draft.messages.map((message) => {
+          if (message.link) {
+            const { draftId, label } = message.link;
+            return (
+              <div key={message.id} className="pl-1">
+                <button type="button" className="btn btn-sm btn-outline btn-primary" onClick={() => goTo(draftId)}>
+                  Open “{label}” →
+                </button>
+              </div>
+            );
+          }
           if (message.role === 'activity') {
             return (
               <div key={message.id} className="text-[11px] opacity-50 pl-1">

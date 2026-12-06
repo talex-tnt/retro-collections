@@ -1,9 +1,18 @@
 import { readFile } from 'node:fs/promises';
 
-import { canonicalTags, createCollection, createItem, ensureTags, listCollections, readItem, updateItem } from './collection.js';
+import {
+  canonicalTags,
+  createCollection,
+  createItem,
+  ensureTags,
+  listAllItems,
+  listCollections,
+  readItem,
+  updateItem,
+} from './collection.js';
 import { config } from './config.js';
 import { createFolder, fileExists, generateIds, listChildren, uploadFile } from './drive.js';
-import { getDraft, hasUnsavedChanges, photoFile, updateDraft, type Draft } from './drafts.js';
+import { createDraftForItem, getDraft, hasUnsavedChanges, listDrafts, photoFile, updateDraft, type Draft } from './drafts.js';
 import { renderPhoto } from './images.js';
 
 /*
@@ -242,5 +251,28 @@ export const saveChanges = async (draftId: string) => {
     current.tags = fields.tags;
     current.saved = fields;
     current.accept.error = undefined;
+  });
+};
+
+/**
+ * The draft to fix an existing item (by Firestore id or path): the one that
+ * already exists for it, or a new saved draft.
+ */
+export const openItemDraft = async (ref: { id?: string; path?: string }, model: string) => {
+  const info = (await listAllItems()).find((item) => (ref.path ? item.path === ref.path : item.id === ref.id));
+  if (!info) throw new Error('Item not found.');
+  const existing = (await listDrafts()).find((draft) => draft.accept.itemPath === info.path);
+  if (existing) return existing;
+  const fields = await readItem(info.path);
+  if (!fields) throw new Error('Item not found.');
+  const collection = (await listCollections()).find((entry) => entry.id === info.collectionId);
+  if (!collection) throw new Error("The item's collection was not found.");
+  return createDraftForItem(model, {
+    id: info.id,
+    path: info.path,
+    ...fields,
+    collection: { id: collection.id, name: collection.name, visibility: collection.visibility },
+    imageFolder: info.imageFolder,
+    previewImage: info.previewImage,
   });
 };

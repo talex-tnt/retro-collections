@@ -163,24 +163,89 @@ export const listAllItems = () =>
       });
   });
 
-/** Items whose name or tags share the most words with the query. */
+// --- Search -------------------------------------------------------------------
+
+const normalize = (value: string) =>
+  value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+const words = (value: string) => normalize(value).split(' ').filter(Boolean);
+
+/** Edit distance with adjacent swaps, stopping early past `max`. */
+const editDistance = (a: string, b: string, max: number) => {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const rows: number[][] = [];
+  for (let i = 0; i <= a.length; i += 1) rows.push([i]);
+  for (let j = 1; j <= b.length; j += 1) rows[0][j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    let best = Infinity;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let value = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        value = Math.min(value, rows[i - 2][j - 2] + 1);
+      }
+      rows[i][j] = value;
+      best = Math.min(best, value);
+    }
+    if (best > max) return max + 1;
+  }
+  return rows[a.length][b.length];
+};
+
+/** How well one query word matches an item (0 = not at all). */
+const wordScore = (word: string, nameWords: string[], tagWords: string[], initials: string) => {
+  let best = 0;
+  for (const [candidates, weight] of [
+    [nameWords, 1],
+    [tagWords, 0.8],
+  ] as const) {
+    for (const candidate of candidates) {
+      let score = 0;
+      if (candidate === word) score = 3;
+      else if (word.length >= 2 && candidate.startsWith(word)) score = 2;
+      else if (word.length >= 3 && candidate.includes(word)) score = 1.5;
+      else if (word.length >= 4) {
+        const allowed = word.length >= 7 ? 2 : 1;
+        if (editDistance(word, candidate, allowed) <= allowed) score = 1.5;
+        // a typo in the first letters of a longer word ("zelad" for "zelda...")
+        else if (candidate.length > word.length && editDistance(word, candidate.slice(0, word.length), 1) <= 1) score = 1;
+      }
+      best = Math.max(best, score * weight);
+    }
+  }
+  // Abbreviations: "re" = Resident Evil, "mgs" = Metal Gear Solid.
+  if (best < 2 && word.length >= 2 && /^[a-z]+$/.test(word) && initials.includes(word)) best = Math.max(best, 2);
+  return best;
+};
+
+/**
+ * Items matching the query by name or tags, tolerant to partial words, typos,
+ * accents and abbreviations. Items matching more of the query words rank first.
+ */
 export const findSimilarItems = async (text: string, limit = 15) => {
-  const words = tokenizeName(text).filter((word) => word.length > 1);
-  if (words.length === 0) return [];
+  const query = Array.from(new Set(words(text)));
+  if (query.length === 0) return [];
   const items = await listAllItems();
   return items
     .map((item) => {
-      const haystack = new Set([
-        ...tokenizeName(item.name),
-        ...item.tags.map((tag) => tag.toLowerCase()),
-      ]);
-      const score = words.filter(
-        (word) => haystack.has(word) || item.name.toLowerCase().includes(word)
-      ).length;
-      return { item, score };
+      const nameWords = words(item.name);
+      const tagWords = item.tags.flatMap(words);
+      const initials = nameWords.map((word) => word[0]).join('');
+      const scores = query.map((word) => wordScore(word, nameWords, tagWords, initials));
+      // The whole query also counts as one string ("supermario" for "super mario").
+      const joined = normalize(item.name).replace(/ /g, '');
+      const glued = query.join('');
+      const bonus = glued.length >= 4 && joined.includes(glued) ? 2 : 0;
+      const matched = bonus ? query.length : scores.filter((score) => score > 0).length;
+      return { item, matched, score: scores.reduce((sum, value) => sum + value, 0) + bonus };
     })
-    .filter((entry) => entry.score > 0)
-    .sort((a, b) => b.score - a.score)
+    .filter((entry) => entry.matched > 0 && entry.matched >= Math.ceil(query.length / 2))
+    .sort((a, b) => b.matched - a.matched || b.score - a.score || a.item.name.localeCompare(b.item.name))
     .slice(0, limit)
     .map((entry) => entry.item);
 };
