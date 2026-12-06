@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { canonicalTags, findSimilarItems, listCollections, listTags } from './collection.js';
 import { config } from './config.js';
-import { folderPath, getEntry, listChildren, FOLDER_MIME } from './drive.js';
+import { downloadFile, folderPath, getEntry, listChildren, FOLDER_MIME } from './drive.js';
 import {
   getDraft,
   hasUnsavedChanges,
@@ -144,6 +144,39 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
                 view.image,
               ],
             };
+          })
+      ),
+
+      tool(
+        'view_saved_photos',
+        "For an item already saved in the collection: looks at its photos in its Drive folder (preview first). Use it when fixing a saved item that has no photos in the draft, e.g. to check region, language or completeness.",
+        { max: z.number().int().min(1).max(6).optional().describe('How many photos (default 3).') },
+        async (input) =>
+          run(async () => {
+            const draft = await getDraft(draftId);
+            const folderId = draft?.accept.folderId;
+            if (!draft || !folderId) return fail('This item has no Drive folder.');
+            onActivity('Looking at the photos on Drive');
+            const files = (await listChildren(folderId, false)).filter((file) => file.mimeType.startsWith('image/'));
+            if (files.length === 0) return text('No photos in the Drive folder.');
+            const isPreview = (id: string) => (id === draft.accept.previewId ? 1 : 0);
+            files.sort((a, b) => isPreview(b.id) - isPreview(a.id));
+            const content: ToolResult['content'] = [];
+            for (const file of files.slice(0, input.max ?? 3)) {
+              try {
+                const rendered = await renderPhoto(
+                  await downloadFile(file.id),
+                  { rotation: 0, crop: null },
+                  { maxSize: config.aiImageMaxSize, quality: 85 }
+                );
+                content.push({ type: 'text', text: `${file.name}${isPreview(file.id) ? ' (preview)' : ''}:` });
+                content.push({ type: 'image', data: rendered.data.toString('base64'), mimeType: rendered.mimeType });
+              } catch (error) {
+                content.push({ type: 'text', text: `${file.name}: could not be read (${error instanceof Error ? error.message : error})` });
+              }
+            }
+            content.push({ type: 'text', text: `${files.length} photo(s) in the folder: ${files.map((file) => file.name).join(', ')}` });
+            return { content };
           })
       ),
 

@@ -177,6 +177,44 @@ export const createDraft = async (model: string) => {
   return draft;
 };
 
+/**
+ * A draft for an item that is already in the collection, to fix its title,
+ * description or tags from the chat ("Save changes"). It has no local photos:
+ * the assistant looks at the Drive folder instead.
+ */
+export const createDraftForItem = async (
+  model: string,
+  item: {
+    id: string;
+    path: string;
+    title: string;
+    description: string;
+    tags: string[];
+    collection: DraftCollection;
+    imageFolder?: { id?: string; name?: string };
+    previewImage?: { id?: string; name?: string };
+  }
+) => {
+  const draft = await createDraft(model);
+  return updateDraft(draft.id, (current) => {
+    current.status = 'accepted';
+    current.title = item.title;
+    current.description = item.description;
+    current.tags = item.tags;
+    current.saved = { title: item.title, description: item.description, tags: item.tags };
+    current.collection = item.collection;
+    current.accept = {
+      itemId: item.id,
+      itemPath: item.path,
+      folderId: item.imageFolder?.id,
+      folderName: item.imageFolder?.name,
+      previewId: item.previewImage?.id,
+      previewName: item.previewImage?.name,
+      completedAt: Date.now(),
+    };
+  });
+};
+
 /** Read-modify-write under the draft's queue. */
 export const updateDraft = (id: string, change: (draft: Draft) => void | Promise<void>) =>
   serialize(id, async () => {

@@ -30,12 +30,15 @@ export interface CollectionInfo {
 
 export interface ItemInfo {
   id: string;
+  /** Firestore document path. */
+  path: string;
   name: string;
   description?: string;
   tags: string[];
   collectionId?: string;
   visibility: Visibility;
   imageFolder?: { id?: string; name?: string };
+  previewImage?: { id?: string; name?: string };
   createdAt?: string;
 }
 
@@ -147,12 +150,14 @@ export const listAllItems = () =>
         const data = entry.data();
         return {
           id: entry.id,
+          path: entry.ref.path,
           name: String(data.name ?? ''),
           description: data.description || undefined,
           tags: Array.isArray(data.tags) ? data.tags : [],
           collectionId: data.collectionId || undefined,
           visibility: entry.ref.path.includes('/private/') ? 'private' : 'public',
           imageFolder: data.metadata?.imageFolder,
+          previewImage: data.metadata?.previewImage,
           createdAt: data.createdAt?.toDate?.()?.toISOString?.(),
         } satisfies ItemInfo;
       });

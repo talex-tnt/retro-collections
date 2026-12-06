@@ -8,13 +8,22 @@ import multer from 'multer';
 
 import { acceptDraft, saveChanges, syncFromItem, validateForAccept } from './accept.js';
 import { isRunning, runTurn, stopTurn } from './agent.js';
-import { canonicalTags, clearCollectionCache, listCollections, listTagDetails } from './collection.js';
+import {
+  canonicalTags,
+  clearCollectionCache,
+  findSimilarItems,
+  listAllItems,
+  listCollections,
+  listTagDetails,
+  readItem,
+} from './collection.js';
 import { cancelClaudeRenewal, claudeTokenStatus, finishClaudeRenewal, startClaudeRenewal } from './claudeAuth.js';
 import { config, missingSetup } from './config.js';
 import { driveStatus, folderPath, listChildren, startDriveConnect } from './drive.js';
 import {
   addMessage,
   createDraft,
+  createDraftForItem,
   events,
   getDraft,
   listDrafts,
@@ -182,6 +191,54 @@ app.post(
 );
 
 // --- Drafts --------------------------------------------------------------
+
+// --- Existing items (to fix them from the chat) ---------------------------------
+
+app.get(
+  '/api/items',
+  route(async (req, res) => {
+    const q = String(req.query.q ?? '').trim();
+    if (req.query.refresh) clearCollectionCache();
+    const items = q
+      ? await findSimilarItems(q, 20)
+      : [...(await listAllItems())].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).slice(0, 20);
+    const names = new Map((await listCollections()).map((entry) => [entry.id, entry.name]));
+    res.json(
+      items.map((item) => ({
+        path: item.path,
+        name: item.name,
+        tags: item.tags,
+        collectionName: item.collectionId ? (names.get(item.collectionId) ?? null) : null,
+        createdAt: item.createdAt ?? null,
+      }))
+    );
+  })
+);
+
+app.post(
+  '/api/drafts/from-item',
+  route(async (req, res) => {
+    const itemPath = String(req.body?.path ?? '');
+    const existingDraft = (await listDrafts()).find((draft) => draft.accept.itemPath === itemPath);
+    if (existingDraft) return res.json(existingDraft);
+    // Only the owner's items, as listed by /api/items.
+    const info = (await listAllItems()).find((item) => item.path === itemPath);
+    const fields = info && (await readItem(itemPath));
+    if (!info || !fields) return res.status(404).json({ error: 'Item not found.' });
+    const collection = (await listCollections()).find((entry) => entry.id === info.collectionId);
+    if (!collection) return res.status(404).json({ error: "The item's collection was not found." });
+    const model = typeof req.body?.model === 'string' && config.models.includes(req.body.model) ? req.body.model : config.defaultModel;
+    const draft = await createDraftForItem(model, {
+      id: info.id,
+      path: itemPath,
+      ...fields,
+      collection: { id: collection.id, name: collection.name, visibility: collection.visibility },
+      imageFolder: info.imageFolder,
+      previewImage: info.previewImage,
+    });
+    res.status(201).json(draft);
+  })
+);
 
 app.get('/api/drafts', route(async (_req, res) => res.json((await listDrafts()).map(summary))));
 

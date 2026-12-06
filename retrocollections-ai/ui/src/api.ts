@@ -108,6 +108,14 @@ export interface Status {
   claudeToken?: { createdAt: string; expiresAt: string; daysLeft: number; renewing: boolean } | null;
 }
 
+export interface ItemSummary {
+  path: string;
+  name: string;
+  tags: string[];
+  collectionName: string | null;
+  createdAt: string | null;
+}
+
 export interface TagInfo {
   id: string;
   style: { backgroundColor: string | null; foregroundColor: string | null; imageUrl: string | null };
@@ -161,6 +169,8 @@ export const api = {
   sendMessage: (id: string, text: string) => request<{ ok: true }>(`/api/drafts/${id}/messages`, json('POST', { text })),
   stop: (id: string) => request<{ ok: true }>(`/api/drafts/${id}/stop`, json('POST')),
   accept: (id: string) => request<Draft>(`/api/drafts/${id}/accept`, json('POST')),
+  items: (q: string) => request<ItemSummary[]>(`/api/items?q=${encodeURIComponent(q)}`),
+  draftFromItem: (path: string, model?: string) => request<Draft>('/api/drafts/from-item', json('POST', { path, model })),
   saveChanges: (id: string) => request<Draft>(`/api/drafts/${id}/save-changes`, json('POST')),
   collections: (refresh = false) => request<CollectionInfo[]>(`/api/collections${refresh ? '?refresh=1' : ''}`),
   tags: () => request<TagInfo[]>('/api/tags'),

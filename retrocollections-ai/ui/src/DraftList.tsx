@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { api, type DraftSummary, type Status } from './api';
+import { api, type DraftSummary, type ItemSummary, type Status } from './api';
 import { goTo } from './App';
 import { enqueue } from './uploadQueue';
 import { useLiveDrafts } from './useLiveDrafts';
@@ -10,6 +10,79 @@ const STATUS_LABEL: Record<DraftSummary['status'], string> = {
   accepting: 'Saving…',
   accepted: 'Saved',
 };
+
+/** Finds an item already in the collection and opens it in the chat to fix it. */
+function FixItem({ model }: { model: string }) {
+  const [query, setQuery] = useState('');
+  const [items, setItems] = useState<ItemSummary[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setItems(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      api
+        .items(q)
+        .then((found) => {
+          setItems(found);
+          setError(null);
+        })
+        .catch((err: Error) => setError(err.message))
+        .finally(() => setLoading(false));
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const open = async (item: ItemSummary) => {
+    setError(null);
+    try {
+      const draft = await api.draftFromItem(item.path, model || undefined);
+      goTo(draft.id);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  return (
+    <section className="card bg-base-100 border border-base-300 shadow-sm">
+      <div className="card-body p-4 gap-3">
+        <h2 className="card-title text-base">Fix a saved item</h2>
+        <p className="text-xs opacity-70">
+          Find an item of the collection and ask the assistant to fix its title, description or tags.
+        </p>
+        <input
+          className="input input-bordered w-full text-base sm:text-sm"
+          placeholder="Search by name or tag"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {loading && <span className="loading loading-spinner loading-sm" />}
+        {error && <div className="alert alert-error text-sm py-2">{error}</div>}
+        {items && items.length === 0 && !loading && <p className="text-xs opacity-60">No items found.</p>}
+        {items && items.length > 0 && (
+          <ul className="divide-y divide-base-300">
+            {items.map((item) => (
+              <li key={item.path}>
+                <button type="button" className="w-full text-left py-2 hover:bg-base-200 rounded px-1" onClick={() => open(item)}>
+                  <div className="font-medium text-sm">{item.name}</div>
+                  <div className="text-xs opacity-60">
+                    {item.collectionName ?? ''}
+                    {item.tags.length ? ` · ${item.tags.join(', ')}` : ''}
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
 
 /** Starts a new item from photos, and lists the drafts. */
 export default function DraftList({ status }: { status: Status | null }) {
@@ -83,6 +156,8 @@ export default function DraftList({ status }: { status: Status | null }) {
           {error && <div className="alert alert-error text-sm py-2">{error}</div>}
         </div>
       </section>
+
+      <FixItem model={model} />
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold opacity-70 px-1">Drafts</h2>

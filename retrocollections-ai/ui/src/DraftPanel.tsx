@@ -311,7 +311,11 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
           )}
         </div>
         {draft.photos.length === 0 && uploads.length === 0 ? (
-          <p className="text-xs opacity-60">No photos.</p>
+          <p className="text-xs opacity-60">
+            {draft.status === 'accepted' && draft.accept.folderName
+              ? `The photos are in the Drive folder "${draft.accept.folderName}"; the assistant can look at them.`
+              : 'No photos.'}
+          </p>
         ) : (
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
             {draft.photos.map((photo) => (

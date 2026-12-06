@@ -195,6 +195,12 @@ export const uploadFile = async ({
   return (await response.json()) as { id: string; name: string; mimeType: string };
 };
 
+/** Downloads a file's content (read-only). */
+export const downloadFile = async (id: string) => {
+  const response = await driveFetch(`${DRIVE_API}/files/${encodeURIComponent(id)}?alt=media`);
+  return Buffer.from(await response.arrayBuffer());
+};
+
 /** Whether the backend has a Drive connection for the user (for /health). */
 export const driveStatus = async () => {
   const response = await fetch(`${config.backendUrl}/drive-token`, {

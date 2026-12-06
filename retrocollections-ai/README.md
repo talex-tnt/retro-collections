@@ -34,6 +34,8 @@ retrocollections-ai container (Node 24)
 
 A saved draft stays in the list (for `ACCEPTED_KEEP_DAYS` after its last change). Open it, ask in the chat (e.g. "the tags are wrong") or edit title, description and tags by hand, then press **Save changes**: only those three fields are written to the item. Opening the draft or sending a message reloads them from the collection first, so edits made on the website meanwhile are kept. Photos, preview, collection and Drive folder of a saved item are changed on the website.
 
+Any other item of the collection can be fixed the same way: **Fix a saved item** on the home page searches the items by name or tag and opens the chosen one as a saved draft (no local photos; the assistant looks at the photos in its Drive folder with `view_saved_photos`, read-only).
+
 Tag ids are case sensitive in Firestore, so tags are matched to the owner's existing ones ignoring case and saved with their spelling ("en" becomes "EN"); new tags are lowercase.
 
 ### Disk usage and cleanup
