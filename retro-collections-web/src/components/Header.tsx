@@ -16,6 +16,10 @@ import retroCollectionsLogo from '../assets/retro-collections-logo.png';
 import SwipeNav, { type SwipeNavItem } from './SwipeNav';
 import BodyPortal from './BodyPortal';
 
+// retrocollections-ai runs on the home Raspberry Pi: reachable from home or the VPN only.
+const AI_ASSISTANT_URL =
+  import.meta.env.VITE_AI_ASSISTANT_URL || 'http://192.168.178.43:5057';
+
 function UserMenu({
   user,
   logout,
@@ -25,6 +29,7 @@ function UserMenu({
   logout: () => void;
   error?: string;
 }) {
+  const isAdmin = useIsAdmin(user);
   return (
     <div className="dropdown dropdown-end">
       <button tabIndex={0} className="btn btn-ghost gap-3 px-1 sm:px-3">
@@ -75,6 +80,20 @@ function UserMenu({
             </div>
 
             <DriveConnection />
+
+            {isAdmin && (
+              <a
+                href={AI_ASSISTANT_URL}
+                className="btn btn-ghost w-full justify-start h-auto py-2"
+              >
+                <span className="text-left">
+                  ✨ AI assistant
+                  <span className="block text-xs font-normal text-base-content/60">
+                    Raspberry Pi, home network or VPN only
+                  </span>
+                </span>
+              </a>
+            )}
 
             <NavLink
               to="/profile"
