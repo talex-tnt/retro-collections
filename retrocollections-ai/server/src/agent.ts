@@ -60,11 +60,11 @@ const describeToolUse = (name: string, input: Record<string, unknown>) => {
   const short = name.replace(/^mcp__retro__/, '');
   switch (short) {
     case 'view_photo':
-      return `Guardo la foto ${input.photo}${input.edited ? ' ritagliata' : ''}`;
+      return `Looking at photo ${input.photo}${input.edited ? ' (cropped)' : ''}`;
     case 'list_collections':
-      return 'Leggo le collezioni';
+      return 'Reading the collections';
     case 'list_tags':
-      return 'Leggo i tag';
+      return 'Reading the tags';
     case 'get_draft':
       return null;
     default:
@@ -127,15 +127,15 @@ export const runTurn = async (draftId: string, userText: string) => {
         }
       } else if (event.type === 'result' && event.subtype !== 'success') {
         const detail = 'errors' in event && Array.isArray(event.errors) ? event.errors.join('; ') : event.subtype;
-        await addMessage(draftId, { role: 'error', text: `Errore dell'assistente: ${detail}` });
+        await addMessage(draftId, { role: 'error', text: `Assistant error: ${detail}` });
       }
     }
   } catch (error) {
     if (controller.signal.aborted) {
-      await addMessage(draftId, { role: 'activity', text: 'Interrotto' });
+      await addMessage(draftId, { role: 'activity', text: 'Stopped' });
     } else {
       console.error(`[agent] draft ${draftId}:`, error);
-      await addMessage(draftId, { role: 'error', text: `Errore dell'assistente: ${errorText(error)}` });
+      await addMessage(draftId, { role: 'error', text: `Assistant error: ${errorText(error)}` });
     }
   } finally {
     running.delete(draftId);

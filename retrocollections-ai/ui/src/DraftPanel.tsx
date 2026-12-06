@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 
-import { api, photoUrl, type CollectionInfo, type Draft, type DraftPhoto } from './api';
+import { api, photoUrl, type CollectionInfo, type Draft, type DraftPhoto, type TagInfo } from './api';
 import CropEditor from './CropEditor';
 import FolderPicker from './FolderPicker';
+import TagBadge from './TagBadge';
+import { enqueue, remove as removeUpload, retry as retryUpload, type UploadJob } from './uploadQueue';
+import { useUploads } from './useUploads';
 
 type Props = { draft: Draft; locked: boolean; onError: (message: string | null) => void };
 
@@ -53,41 +56,43 @@ function EditableText({
 }
 
 function TagEditor({ tags, disabled, onChange }: { tags: string[]; disabled: boolean; onChange: (tags: string[]) => void }) {
-  const [known, setKnown] = useState<string[]>([]);
+  const [known, setKnown] = useState<TagInfo[]>([]);
   const [input, setInput] = useState('');
   useEffect(() => {
     api.tags().then(setKnown).catch(() => undefined);
   }, []);
+  const byId = new Map(known.map((tag) => [tag.id, tag]));
 
   const add = (tag: string) => {
     const clean = tag.trim().toLowerCase();
     if (clean && !tags.includes(clean)) onChange([...tags, clean]);
     setInput('');
   };
-  const suggestions = input.trim()
-    ? known.filter((tag) => tag.includes(input.trim().toLowerCase()) && !tags.includes(tag)).slice(0, 8)
-    : [];
+  const query = input.trim().toLowerCase();
+  const suggestions = query ? known.filter((tag) => tag.id.includes(query) && !tags.includes(tag.id)).slice(0, 10) : [];
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-1.5">
-        {tags.length === 0 && <span className="text-xs opacity-60">Nessun tag</span>}
+        {tags.length === 0 && <span className="text-xs opacity-60">No tags</span>}
         {tags.map((tag) => (
-          <span key={tag} className={`badge gap-1 ${known.includes(tag) ? 'badge-neutral' : 'badge-warning'}`} title={known.includes(tag) ? '' : 'Tag nuovo'}>
-            {tag}
-            {!disabled && (
-              <button type="button" aria-label={`Rimuovi ${tag}`} onClick={() => onChange(tags.filter((entry) => entry !== tag))}>
-                ✕
-              </button>
-            )}
-          </span>
+          <TagBadge
+            key={tag}
+            tag={tag}
+            style={byId.get(tag)?.style}
+            isNew={known.length > 0 && !byId.has(tag)}
+            onRemove={disabled ? undefined : (removed) => onChange(tags.filter((entry) => entry !== removed))}
+          />
         ))}
       </div>
+      {tags.some((tag) => known.length > 0 && !byId.has(tag)) && (
+        <p className="text-[11px] opacity-60">Dashed tags are new: they are added to your tags when you save.</p>
+      )}
       {!disabled && (
-        <div className="relative">
+        <div className="space-y-2">
           <input
             className="input input-bordered input-sm w-full text-base sm:text-sm"
-            placeholder="Aggiungi tag"
+            placeholder="Add a tag"
             value={input}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
@@ -98,15 +103,11 @@ function TagEditor({ tags, disabled, onChange }: { tags: string[]; disabled: boo
             }}
           />
           {suggestions.length > 0 && (
-            <ul className="menu menu-sm bg-base-200 rounded-box absolute z-10 w-full mt-1 shadow">
+            <div className="flex flex-wrap gap-1.5">
               {suggestions.map((tag) => (
-                <li key={tag}>
-                  <button type="button" onClick={() => add(tag)}>
-                    {tag}
-                  </button>
-                </li>
+                <TagBadge key={tag.id} tag={tag.id} style={tag.style} onClick={() => add(tag.id)} />
               ))}
-            </ul>
+            </div>
           )}
         </div>
       )}
@@ -133,7 +134,7 @@ function CollectionPicker({ draft, disabled, onError }: { draft: Draft; disabled
         onChange={(event) => {
           const id = event.target.value;
           if (id === '__new__') {
-            const name = window.prompt('Nome della nuova collezione', draft.collection?.name ?? '');
+            const name = window.prompt('Name of the new collection', draft.collection?.name ?? '');
             if (name?.trim()) void save({ name: name.trim(), visibility: 'public' });
             return;
           }
@@ -141,19 +142,19 @@ function CollectionPicker({ draft, disabled, onError }: { draft: Draft; disabled
           void save(found ? { id: found.id, name: found.name, visibility: found.visibility } : null);
         }}
       >
-        <option value="">— Scegli una collezione —</option>
+        <option value="">— Choose a collection —</option>
         {collections.map((entry) => (
           <option key={entry.id} value={entry.id}>
             {entry.name}
-            {entry.visibility === 'private' ? ' (privata)' : ''}
+            {entry.visibility === 'private' ? ' (private)' : ''}
           </option>
         ))}
         <option value="__new__">
-          {draft.collection && !draft.collection.id ? `Nuova: ${draft.collection.name}` : '+ Nuova collezione…'}
+          {draft.collection && !draft.collection.id ? `New: ${draft.collection.name}` : '+ New collection…'}
         </option>
       </select>
       {draft.collection && !draft.collection.id && (
-        <p className="text-xs text-warning">La collezione "{draft.collection.name}" verrà creata quando accetti.</p>
+        <p className="text-xs text-warning">The collection "{draft.collection.name}" is created when you save.</p>
       )}
     </div>
   );
@@ -184,18 +185,18 @@ function PhotoCard({
         />
         <span className="badge badge-sm absolute top-1 left-1">{photo.label}</span>
         {isPreview && <span className="badge badge-sm badge-primary absolute top-1 right-1">Preview</span>}
-        {photo.excluded && <span className="badge badge-sm badge-error absolute bottom-1 left-1">Esclusa</span>}
+        {photo.excluded && <span className="badge badge-sm badge-error absolute bottom-1 left-1">Excluded</span>}
         {photo.crop && !photo.excluded && <span className="badge badge-sm badge-info absolute bottom-1 left-1">✂︎</span>}
       </button>
       {!locked && (
         <div className="flex justify-between p-1">
-          <button type="button" className="btn btn-xs btn-ghost" title="Ritaglia / ruota" onClick={onEdit}>
+          <button type="button" className="btn btn-xs btn-ghost" title="Crop / rotate" onClick={onEdit}>
             ✂︎
           </button>
           <button
             type="button"
             className="btn btn-xs btn-ghost"
-            title="Usa come preview"
+            title="Use as preview"
             disabled={isPreview}
             onClick={() => call(api.updateDraft(draft.id, { previewPhotoId: photo.id }))}
           >
@@ -204,7 +205,7 @@ function PhotoCard({
           <button
             type="button"
             className="btn btn-xs btn-ghost"
-            title={photo.excluded ? 'Includi' : 'Escludi dal caricamento'}
+            title={photo.excluded ? 'Include' : "Exclude (don't upload)"}
             onClick={() => call(api.updatePhoto(draft.id, photo.id, { excluded: !photo.excluded }))}
           >
             {photo.excluded ? '↺' : '⊘'}
@@ -212,9 +213,9 @@ function PhotoCard({
           <button
             type="button"
             className="btn btn-xs btn-ghost text-error"
-            title="Elimina"
+            title="Delete"
             onClick={() => {
-              if (window.confirm(`Eliminare la foto ${photo.label}?`)) void call(api.deletePhoto(draft.id, photo.id));
+              if (window.confirm(`Delete photo ${photo.label}?`)) void call(api.deletePhoto(draft.id, photo.id));
             }}
           >
             🗑
@@ -225,24 +226,55 @@ function PhotoCard({
   );
 }
 
+/** A photo still on its way to the Pi. */
+function UploadCard({ job }: { job: UploadJob & { url: string } }) {
+  const failed = job.status === 'failed';
+  return (
+    <div className={`rounded-xl border ${failed ? 'border-error' : 'border-base-300'} bg-base-100 overflow-hidden`}>
+      <div className="aspect-square bg-base-300 relative">
+        <img src={job.url} alt={job.name} className="w-full h-full object-cover opacity-60" />
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-2 text-center">
+          {failed ? (
+            <span className="badge badge-error badge-sm">Failed</span>
+          ) : job.status === 'uploading' ? (
+            <div className="radial-progress text-primary text-xs bg-base-100/80" style={{ '--value': job.progress, '--size': '3rem' } as React.CSSProperties} role="progressbar">
+              {job.progress}%
+            </div>
+          ) : (
+            <span className="badge badge-sm">Queued</span>
+          )}
+          {job.error && <span className="text-[10px] bg-base-100/80 rounded px-1 line-clamp-3">{job.error}</span>}
+        </div>
+      </div>
+      <div className="flex justify-between p-1">
+        {failed ? (
+          <button type="button" className="btn btn-xs btn-ghost" onClick={() => retryUpload(job.id)}>
+            Retry
+          </button>
+        ) : (
+          <span className="text-[10px] opacity-60 px-1 self-center">{(job.size / 1024 / 1024).toFixed(1)} MB</span>
+        )}
+        <button
+          type="button"
+          className="btn btn-xs btn-ghost text-error"
+          disabled={job.status === 'uploading'}
+          title="Remove"
+          onClick={() => removeUpload(job.id)}
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function DraftPanel({ draft, locked, onError }: Props) {
-  const [editing, setEditing] = useState<DraftPhoto | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [pickingFolder, setPickingFolder] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const uploads = useUploads(draft.id);
   const save = (patch: Partial<Draft>) => api.updateDraft(draft.id, patch).catch((err: Error) => onError(err.message));
   const disabled = locked || draft.busy;
-
-  const addPhotos = async (files: File[]) => {
-    if (!files.length) return;
-    setUploading(true);
-    try {
-      await api.addPhotos(draft.id, files);
-    } catch (err) {
-      onError((err as Error).message);
-    } finally {
-      setUploading(false);
-    }
-  };
+  const editing = draft.photos.find((photo) => photo.id === editingId);
 
   return (
     <div className="space-y-3">
@@ -254,25 +286,26 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
 
       <section className="bg-base-100 border border-base-300 rounded-2xl p-3 space-y-2">
         <div className="flex items-center">
-          <h3 className="text-sm font-semibold">Foto</h3>
+          <h3 className="text-sm font-semibold">Photos</h3>
           {!locked && (
             <label className="btn btn-xs btn-outline btn-primary ml-auto">
-              {uploading ? <span className="loading loading-spinner loading-xs" /> : '+ Aggiungi'}
+              + Add
               <input
                 type="file"
                 accept="image/*"
                 multiple
                 className="hidden"
                 onChange={(event) => {
-                  void addPhotos(Array.from(event.target.files ?? []));
+                  const files = Array.from(event.target.files ?? []);
                   event.target.value = '';
+                  if (files.length) void enqueue(draft.id, files);
                 }}
               />
             </label>
           )}
         </div>
-        {draft.photos.length === 0 ? (
-          <p className="text-xs opacity-60">Nessuna foto.</p>
+        {draft.photos.length === 0 && uploads.length === 0 ? (
+          <p className="text-xs opacity-60">No photos.</p>
         ) : (
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
             {draft.photos.map((photo) => (
@@ -281,22 +314,25 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
                 draft={draft}
                 photo={photo}
                 locked={locked}
-                onEdit={() => setEditing(photo)}
+                onEdit={() => setEditingId(photo.id)}
                 onError={onError}
               />
             ))}
+            {uploads.map((job) => (
+              <UploadCard key={job.id} job={job} />
+            ))}
           </div>
         )}
-        <p className="text-[11px] opacity-50">GPS ed EXIF vengono rimossi da tutte le foto.</p>
+        <p className="text-[11px] opacity-50">Location (GPS) and other EXIF data are removed from every photo.</p>
       </section>
 
       <section className="bg-base-100 border border-base-300 rounded-2xl p-3 space-y-3">
         <label className="block space-y-1">
-          <span className="text-xs font-semibold opacity-70">Titolo</span>
+          <span className="text-xs font-semibold opacity-70">Title</span>
           <EditableText value={draft.title} disabled={disabled} onSave={(title) => save({ title })} />
         </label>
         <label className="block space-y-1">
-          <span className="text-xs font-semibold opacity-70">Descrizione</span>
+          <span className="text-xs font-semibold opacity-70">Description</span>
           <EditableText
             value={draft.description}
             multiline
@@ -305,27 +341,27 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
           />
         </label>
         <div className="space-y-1">
-          <span className="text-xs font-semibold opacity-70">Tag</span>
+          <span className="text-xs font-semibold opacity-70">Tags</span>
           <TagEditor tags={draft.tags} disabled={disabled} onChange={(tags) => save({ tags })} />
         </div>
         <div className="space-y-1">
-          <span className="text-xs font-semibold opacity-70">Collezione</span>
+          <span className="text-xs font-semibold opacity-70">Collection</span>
           <CollectionPicker draft={draft} disabled={disabled} onError={onError} />
         </div>
         <div className="space-y-1">
-          <span className="text-xs font-semibold opacity-70">Cartella su Drive</span>
+          <span className="text-xs font-semibold opacity-70">Drive folder</span>
           <button
             type="button"
             className="btn btn-sm btn-block justify-start font-normal"
             disabled={disabled}
             onClick={() => setPickingFolder(true)}
           >
-            {draft.folder ? `📁 ${draft.folder.parentPath || 'Il mio Drive'}` : 'Scegli dove creare la cartella'}
+            {draft.folder ? `📁 ${draft.folder.parentPath || 'My Drive'}` : 'Choose where to create the folder'}
           </button>
           {draft.folder?.newFolders && draft.folder.newFolders.length > 0 && (
             <div className="alert alert-warning text-xs py-2 flex items-center">
               <span className="flex-1">
-                Verrà creata anche: <b>{draft.folder.newFolders.join(' / ')}</b>
+                Will also create: <b>{draft.folder.newFolders.join(' / ')}</b>
               </span>
               {!disabled && (
                 <button
@@ -333,7 +369,7 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
                   className="btn btn-xs btn-ghost"
                   onClick={() => draft.folder && save({ folder: { ...draft.folder, newFolders: [] } })}
                 >
-                  Non crearla
+                  Don't create
                 </button>
               )}
             </div>
@@ -342,23 +378,18 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
             <EditableText
               value={draft.folder.name}
               disabled={disabled}
-              placeholder="Nome della nuova cartella (default: titolo)"
+              placeholder="Name of the item folder (default: title)"
               onSave={(name) => draft.folder && save({ folder: { ...draft.folder, name } })}
             />
           )}
           {draft.status === 'accepted' && draft.accept.folderName && (
-            <p className="text-xs opacity-70">Creata: {draft.accept.folderName}</p>
+            <p className="text-xs opacity-70">Created: {draft.accept.folderName}</p>
           )}
         </div>
       </section>
 
       {editing && (
-        <CropEditor
-          draft={draft}
-          photo={draft.photos.find((photo) => photo.id === editing.id) ?? editing}
-          onClose={() => setEditing(null)}
-          onError={onError}
-        />
+        <CropEditor draft={draft} photo={editing} onClose={() => setEditingId(null)} onError={onError} />
       )}
       {pickingFolder && (
         <FolderPicker

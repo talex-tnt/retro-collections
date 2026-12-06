@@ -143,7 +143,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
               if (input.notes !== undefined) current.notes = input.notes.trim();
               if (input.previewPhoto !== undefined) current.previewPhotoId = findPhoto(current, input.previewPhoto).id;
             });
-            onActivity('Bozza aggiornata');
+            onActivity('Draft updated');
             return text(describeDraft(draft));
           })
       ),
@@ -183,7 +183,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
               }
               if (input.excluded !== undefined) photo.excluded = input.excluded;
             });
-            onActivity(`Foto ${input.photo} modificata`);
+            onActivity(`Photo ${input.photo} edited`);
             return text(describeDraft(draft).photos.find((photo) => photo.label === input.photo));
           })
       ),
@@ -222,7 +222,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
             await updateDraft(draftId, (current) => {
               current.collection = chosen;
             });
-            onActivity(`Collezione: ${chosen.name}${chosen.id ? '' : ' (nuova)'}`);
+            onActivity(`Collection: ${chosen.name}${chosen.id ? '' : ' (new)'}`);
             return text(chosen);
           })
       ),
@@ -235,7 +235,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
         { query: z.string().describe('e.g. "crash bandicoot ps1"'), withFolders: z.boolean().default(true) },
         async ({ query, withFolders }) =>
           run(async () => {
-            onActivity(`Cerco item simili: ${query}`);
+            onActivity(`Searching similar items: ${query}`);
             const [items, collections] = await Promise.all([findSimilarItems(query, 12), listCollections()]);
             const names = new Map(collections.map((entry) => [entry.id, entry.name]));
             const result = [];
@@ -269,7 +269,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
         async ({ folderId }) =>
           run(async () => {
             const id = folderId || config.driveRootFolderId;
-            onActivity('Sfoglio le cartelle di Drive');
+            onActivity('Browsing the Drive folders');
             const [children, path] = await Promise.all([listChildren(id), id === 'root' ? '' : folderPath(id)]);
             return text({
               folder: { id, path: path || '(top)' },
@@ -307,7 +307,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
               };
               resetFolderProgress(current);
             });
-            onActivity(`Cartella: ${[parentPath, ...clean.map((name) => `${name} (nuova)`)].filter(Boolean).join(' / ')}`);
+            onActivity(`Folder: ${[parentPath, ...clean.map((name) => `${name} (new)`)].filter(Boolean).join(' / ')}`);
             return text(draft.folder);
           })
       ),

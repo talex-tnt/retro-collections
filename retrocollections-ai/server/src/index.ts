@@ -8,7 +8,7 @@ import multer from 'multer';
 
 import { acceptDraft, validateForAccept } from './accept.js';
 import { isRunning, runTurn, stopTurn } from './agent.js';
-import { clearCollectionCache, listCollections, listTags } from './collection.js';
+import { clearCollectionCache, listCollections, listTagDetails } from './collection.js';
 import { config, missingSetup } from './config.js';
 import { driveStatus, folderPath, listChildren } from './drive.js';
 import {
@@ -44,13 +44,13 @@ const route = (handler: Handler) => (req: Request, res: Response, next: NextFunc
 
 const loadDraft = async (req: Request, res: Response) => {
   const draft = await getDraft(String(req.params.id));
-  if (!draft) res.status(404).json({ error: 'Bozza non trovata.' });
+  if (!draft) res.status(404).json({ error: 'Draft not found.' });
   return draft;
 };
 
 const isEditable = (draft: Draft, res: Response) => {
   if (draft.status !== 'draft') {
-    res.status(409).json({ error: 'La bozza è già stata salvata o è in salvataggio.' });
+    res.status(409).json({ error: 'The draft is saved or being saved.' });
     return false;
   }
   return true;
@@ -122,7 +122,7 @@ app.get(
   })
 );
 
-app.get('/api/tags', route(async (_req, res) => res.json(await listTags())));
+app.get('/api/tags', route(async (_req, res) => res.json(await listTagDetails())));
 
 app.get(
   '/api/drive/folders',
@@ -202,7 +202,7 @@ app.post(
     const draft = await loadDraft(req, res);
     if (!draft || !isEditable(draft, res)) return;
     const files = (req.files as Express.Multer.File[] | undefined) ?? [];
-    if (files.length === 0) return res.status(400).json({ error: 'Nessuna foto ricevuta.' });
+    if (files.length === 0) return res.status(400).json({ error: 'No photo received.' });
     await ensureSpaceFor(files.reduce((sum, file) => sum + file.size, 0));
 
     const added: { id: string; name: string; width: number; height: number }[] = [];
@@ -241,7 +241,7 @@ app.patch(
     const body = req.body as { rotation?: number; crop?: unknown; excluded?: boolean };
     const updated = await updateDraft(draft.id, (current) => {
       const photo = current.photos.find((entry) => entry.id === req.params.photoId);
-      if (!photo) throw new Error('Foto non trovata.');
+      if (!photo) throw new Error('Photo not found.');
       if (body.rotation !== undefined && [0, 90, 180, 270].includes(body.rotation)) {
         if (body.rotation !== photo.rotation && body.crop === undefined) photo.crop = null;
         photo.rotation = body.rotation as Rotation;
@@ -295,7 +295,7 @@ app.post(
   route(async (req, res) => {
     const draft = await loadDraft(req, res);
     if (!draft || !isEditable(draft, res)) return;
-    if (isRunning(draft.id)) return res.status(409).json({ error: "L'assistente sta ancora rispondendo." });
+    if (isRunning(draft.id)) return res.status(409).json({ error: 'The assistant is still answering.' });
     const text = String(req.body?.text ?? '').slice(0, 4000);
     const unseen = draft.photos.filter((photo) => !photo.seenByAi).map((photo) => photo.id);
     await addMessage(draft.id, { role: 'user', text, photoIds: unseen });
@@ -317,9 +317,9 @@ app.post(
   route(async (req, res) => {
     const draft = await loadDraft(req, res);
     if (!draft) return;
-    if (isRunning(draft.id)) return res.status(409).json({ error: "Aspetta che l'assistente finisca." });
+    if (isRunning(draft.id)) return res.status(409).json({ error: 'Wait for the assistant to finish.' });
     const problems = validateForAccept(draft);
-    if (problems.length) return res.status(400).json({ error: `Non posso salvare: ${problems.join(', ')}.` });
+    if (problems.length) return res.status(400).json({ error: `Can't save: ${problems.join(', ')}.` });
     try {
       res.json(await acceptDraft(draft.id));
     } catch (error) {

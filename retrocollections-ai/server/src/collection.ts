@@ -73,12 +73,36 @@ export const listCollections = () =>
     return result;
   });
 
-export const listTags = () =>
-  cached('tags', async (): Promise<string[]> => {
+export interface TagInfo {
+  id: string;
+  style: { backgroundColor: string | null; foregroundColor: string | null; imageUrl: string | null };
+  order?: number;
+  priority?: number;
+}
+
+/** Tags with their look, as the website draws them (TagBadge). */
+export const listTagDetails = () =>
+  cached('tags', async (): Promise<TagInfo[]> => {
     await ensureSignedIn();
     const snapshot = await getDocs(collection(db, await userPath('public', 'tags')));
-    return snapshot.docs.map((entry) => entry.id).sort();
+    return snapshot.docs
+      .map((entry) => {
+        const data = entry.data();
+        return {
+          id: entry.id,
+          style: {
+            backgroundColor: data.style?.backgroundColor ?? null,
+            foregroundColor: data.style?.foregroundColor ?? null,
+            imageUrl: data.style?.imageUrl ?? null,
+          },
+          order: typeof data.order === 'number' ? data.order : undefined,
+          priority: typeof data.priority === 'number' ? data.priority : undefined,
+        };
+      })
+      .sort((a, b) => a.id.localeCompare(b.id));
   });
+
+export const listTags = async () => (await listTagDetails()).map((tag) => tag.id);
 
 /** Every item of the user, from all collections (collection-group query). */
 export const listAllItems = () =>

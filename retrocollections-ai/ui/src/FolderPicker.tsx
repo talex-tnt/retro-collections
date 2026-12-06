@@ -52,14 +52,14 @@ export default function FolderPicker({
           >
             ←
           </button>
-          <div className="text-sm font-semibold truncate flex-1">{listing ? listing.path || 'Il mio Drive' : '…'}</div>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} aria-label="Chiudi">
+          <div className="text-sm font-semibold truncate flex-1">{listing ? listing.path || 'My Drive' : '…'}</div>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} aria-label="Close">
             ✕
           </button>
         </div>
         <input
           className="input input-bordered input-sm text-base sm:text-sm"
-          placeholder="Filtra"
+          placeholder="Filter"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         />
@@ -74,7 +74,7 @@ export default function FolderPicker({
                 </button>
               </li>
             ))}
-            {listing && folders.length === 0 && <li className="opacity-60 text-sm p-2">Nessuna sottocartella</li>}
+            {listing && folders.length === 0 && <li className="opacity-60 text-sm p-2">No subfolders</li>}
           </ul>
         </div>
         <div className="flex gap-2">
@@ -82,14 +82,14 @@ export default function FolderPicker({
             type="button"
             className="btn btn-outline"
             disabled={!listing}
-            title="La cartella viene creata solo quando accetti la bozza"
+            title="The folder is created only when you save the draft"
             onClick={() => {
               if (!listing) return;
-              const name = window.prompt(`Nuova cartella dentro "${listing.path || 'Il mio Drive'}"`);
+              const name = window.prompt(`New folder inside "${listing.path || 'My Drive'}"`);
               if (name?.trim()) onPick({ id: listing.id, path: listing.path, newFolders: [name.trim()] });
             }}
           >
-            + Nuova cartella qui
+            + New folder here
           </button>
           <button
             type="button"
@@ -97,11 +97,11 @@ export default function FolderPicker({
             disabled={!listing || listing.id === 'root'}
             onClick={() => listing && onPick({ id: listing.id, path: listing.path })}
           >
-            Usa questa cartella
+            Use this folder
           </button>
         </div>
       </div>
-      <button type="button" className="modal-backdrop" onClick={onClose} aria-label="Chiudi" />
+      <button type="button" className="modal-backdrop" onClick={onClose} aria-label="Close" />
     </div>,
     document.body
   );

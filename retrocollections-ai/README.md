@@ -35,11 +35,15 @@ retrocollections-ai container (Node 24)
 Everything the service stores lives in `data/` (drafts with their photos, Claude session transcripts, Claude Code's own cache). A housekeeping job runs at start and every 6 hours:
 
 - **saved drafts** are deleted `ACCEPTED_KEEP_DAYS` (default 3) after Accept: their photos are on Drive by then;
-- **unsaved drafts** nobody touched for `DRAFT_KEEP_DAYS` (default 30) are deleted;
+- **unsaved drafts** nobody touched for `DRAFT_KEEP_DAYS` (default 30) are deleted, empty ones (no photos, no chat) after a day;
 - each deleted draft takes its Claude transcript with it; transcripts without a draft, Claude Code logs, caches and config backups older than 7 days go too;
 - **`DATA_MAX_MB`** (default 2048) caps `data/`: above 90% the oldest saved drafts are deleted early, and when it's full new photos are refused (HTTP 507) until you save or delete drafts. Unsaved drafts are never deleted to make room.
 
-Deleting a draft from the UI removes its photos and transcript immediately. The footer shows the space used. Each deploy also removes dangling images and Docker build cache older than 3 days, keeping the current and previous image for `--rollback`.
+Deleting a draft from the UI removes its photos and transcript immediately. The footer shows the space used.
+
+### Photo uploads
+
+Photos are uploaded from the browser one by one (two at a time) as soon as you pick them, with progress. Failed uploads are retried automatically, then show Retry/Remove. The queue is kept in the browser's IndexedDB, so a reload resumes it. A chat message sent while photos are uploading waits for them, and Accept is disabled until they're done. Each deploy also removes dangling images and Docker build cache older than 3 days, keeping the current and previous image for `--rollback`.
 
 ### Privacy
 

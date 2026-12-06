@@ -95,6 +95,13 @@ export interface Status {
   driveError?: string;
 }
 
+export interface TagInfo {
+  id: string;
+  style: { backgroundColor: string | null; foregroundColor: string | null; imageUrl: string | null };
+  order?: number;
+  priority?: number;
+}
+
 export interface CollectionInfo {
   id: string;
   name: string;
@@ -139,7 +146,7 @@ export const api = {
   stop: (id: string) => request<{ ok: true }>(`/api/drafts/${id}/stop`, json('POST')),
   accept: (id: string) => request<Draft>(`/api/drafts/${id}/accept`, json('POST')),
   collections: (refresh = false) => request<CollectionInfo[]>(`/api/collections${refresh ? '?refresh=1' : ''}`),
-  tags: () => request<string[]>('/api/tags'),
+  tags: () => request<TagInfo[]>('/api/tags'),
   folders: (id?: string) =>
     request<{ id: string; path: string; folders: { id: string; name: string }[] }>(
       `/api/drive/folders${id ? `?id=${encodeURIComponent(id)}` : ''}`

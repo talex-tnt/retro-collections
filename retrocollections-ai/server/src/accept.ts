@@ -29,10 +29,10 @@ const uniqueFolderName = (name: string, existing: string[]) => {
 
 export const validateForAccept = (draft: Draft) => {
   const problems: string[] = [];
-  if (!draft.title.trim()) problems.push('manca il titolo');
-  if (!draft.collection) problems.push('manca la collezione');
+  if (!draft.title.trim()) problems.push('the title is missing');
+  if (!draft.collection) problems.push('the collection is missing');
   const photos = draft.photos.filter((photo) => !photo.excluded);
-  if (photos.length > 0 && !draft.folder) problems.push('manca la cartella Drive');
+  if (photos.length > 0 && !draft.folder) problems.push('the Drive folder is missing');
   return problems;
 };
 
@@ -41,10 +41,10 @@ const record = (draftId: string, change: (accept: Draft['accept']) => void) =>
 
 export const acceptDraft = async (draftId: string) => {
   const initial = await getDraft(draftId);
-  if (!initial) throw new Error('Bozza non trovata.');
+  if (!initial) throw new Error('Draft not found.');
   if (initial.status === 'accepted') return initial;
   const problems = validateForAccept(initial);
-  if (problems.length) throw new Error(`Non posso salvare: ${problems.join(', ')}.`);
+  if (problems.length) throw new Error(`Can't save: ${problems.join(', ')}.`);
 
   await updateDraft(draftId, (draft) => {
     draft.status = 'accepting';

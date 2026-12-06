@@ -32,15 +32,15 @@ export default function App() {
   }, []);
 
   const problems = [
-    ...(status?.missingSetup.map((item) => `Configurazione mancante: ${item}`) ?? []),
-    ...(status?.userError ? [`Accesso a Firebase non riuscito: ${status.userError}`] : []),
+    ...(status?.missingSetup.map((item) => `Missing setup: ${item}`) ?? []),
+    ...(status?.userError ? [`Firebase sign-in failed: ${status.userError}`] : []),
     ...(status?.driveError ? [`Drive: ${status.driveError}`] : []),
     ...(status?.drive && !status.drive.connected
-      ? ['Google Drive non è collegato: sul sito apri il menu utente → "Connect Google Drive".']
+      ? ['Google Drive is not connected: on the website open the user menu → "Connect Google Drive".']
       : []),
-    ...(statusError ? [`Il server non risponde: ${statusError}`] : []),
+    ...(statusError ? [`The server is not responding: ${statusError}`] : []),
     ...(status?.storage && status.storage.usedMb > status.storage.maxMb * 0.9
-      ? [`Spazio quasi esaurito: ${status.storage.usedMb} MB su ${status.storage.maxMb} MB. Salva o elimina qualche bozza.`]
+      ? [`Almost out of space: ${status.storage.usedMb} MB of ${status.storage.maxMb} MB used. Save or delete some drafts.`]
       : []),
   ];
 
@@ -49,13 +49,13 @@ export default function App() {
       <header className="navbar bg-base-100 border-b border-base-300 px-3 gap-2 sticky top-0 z-20">
         <div className="flex-1 flex items-center gap-2 min-w-0">
           <button type="button" className="btn btn-ghost btn-sm px-2 text-primary font-bold" onClick={() => goTo(null)}>
-            ✨ Retro AI
+            ✨ Retro Collections AI
           </button>
           {status?.env === 'dev' && <span className="badge badge-warning badge-sm">dev</span>}
         </div>
         {status && (
           <a className="btn btn-ghost btn-sm" href={status.siteUrl}>
-            ← Collezione
+            ← Collection
           </a>
         )}
       </header>

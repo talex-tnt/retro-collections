@@ -1,38 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { api, type Draft, type Status } from './api';
+import { waitForDraft } from './uploadQueue';
 
 export default function Chat({
   draft,
   status,
+  pendingUploads,
   onError,
 }: {
   draft: Draft;
   status: Status | null;
+  pendingUploads: number;
   onError: (message: string | null) => void;
 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const locked = draft.status !== 'draft';
+  const hasNewPhotos = draft.photos.some((photo) => !photo.seenByAi) || pendingUploads > 0;
+  const canSend = !locked && !draft.busy && !sending && (text.trim().length > 0 || hasNewPhotos);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [draft.messages.length, draft.busy]);
-
-  const hasNewPhotos = draft.photos.some((photo) => !photo.seenByAi);
-  const canSend = !locked && !draft.busy && (text.trim().length > 0 || hasNewPhotos);
+  }, [draft.messages.length, draft.busy, waiting]);
 
   const send = async () => {
     if (!canSend) return;
     setSending(true);
     onError(null);
     try {
+      // The assistant should see every photo: wait for the uploads first.
+      if (pendingUploads > 0) {
+        setWaiting(true);
+        await waitForDraft(draft.id);
+        setWaiting(false);
+      }
       await api.sendMessage(draft.id, text);
       setText('');
     } catch (err) {
       onError((err as Error).message);
     } finally {
+      setWaiting(false);
       setSending(false);
     }
   };
@@ -42,14 +52,16 @@ export default function Chat({
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-base-100 border border-base-300 rounded-2xl">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-base-300">
-        <span className="text-sm font-semibold">Chat</span>
+        <span className="text-sm font-semibold">Assistant</span>
         {status && status.models.length > 1 && (
           <select
             className="select select-xs select-ghost ml-auto max-w-48"
             value={draft.model}
             disabled={locked}
-            onChange={(event) => api.updateDraft(draft.id, { model: event.target.value }).catch((err) => onError(err.message))}
-            aria-label="Modello"
+            onChange={(event) =>
+              api.updateDraft(draft.id, { model: event.target.value }).catch((err: Error) => onError(err.message))
+            }
+            aria-label="Model"
           >
             {status.models.map((model) => (
               <option key={model}>{model}</option>
@@ -61,7 +73,8 @@ export default function Chat({
       <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
         {draft.messages.length === 0 && (
           <p className="text-sm opacity-60">
-            Aggiungi le foto nella scheda Bozza, poi scrivi cosa vuoi fare oppure premi Invia per una bozza automatica.
+            Tell the assistant what you know about the item (e.g. "Crash Bandicoot PAL, Italian, manual missing"), or
+            just press Send to let it work from the photos. You can write in any language.
           </p>
         )}
         {draft.messages.map((message) => {
@@ -80,16 +93,20 @@ export default function Chat({
                   mine ? 'chat-bubble-primary' : message.role === 'error' ? 'chat-bubble-error' : ''
                 }`}
               >
-                {message.text || (mine ? '(nessun testo)' : '')}
+                {message.text || (mine ? '(no text)' : '')}
                 {mine && message.photoIds && message.photoIds.length > 0 && (
-                  <div className="text-[11px] opacity-70 mt-1">
-                    📷 {message.photoIds.map(photoLabel).join(', ')}
-                  </div>
+                  <div className="text-[11px] opacity-70 mt-1">📷 {message.photoIds.map(photoLabel).join(', ')}</div>
                 )}
               </div>
             </div>
           );
         })}
+        {waiting && (
+          <div className="text-xs opacity-70 pl-1">
+            <span className="loading loading-spinner loading-xs mr-1" />
+            Waiting for {pendingUploads} photo(s) to finish uploading, then sending…
+          </div>
+        )}
         {draft.busy && (
           <div className="chat chat-start">
             <div className="chat-bubble">
@@ -110,7 +127,7 @@ export default function Chat({
         <textarea
           className="textarea textarea-bordered flex-1 min-h-11 text-base"
           rows={1}
-          placeholder={locked ? 'Bozza salvata' : 'Es. "il taglio della p2 è troppo stretto"'}
+          placeholder={locked ? 'Draft saved' : 'e.g. "the crop of p2 cuts the box"'}
           value={text}
           disabled={locked}
           onChange={(event) => setText(event.target.value)}
@@ -126,8 +143,8 @@ export default function Chat({
             Stop
           </button>
         ) : (
-          <button type="submit" className="btn btn-primary" disabled={sending || !canSend}>
-            Invia
+          <button type="submit" className="btn btn-primary" disabled={!canSend}>
+            {sending ? <span className="loading loading-spinner loading-xs" /> : 'Send'}
           </button>
         )}
       </form>

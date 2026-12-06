@@ -24,8 +24,8 @@ const transcriptsDir = () => path.join(claudeHome(), '.claude', 'projects', '-da
 export class StorageFullError extends Error {
   constructor(usedMb: number) {
     super(
-      `Spazio esaurito: retrocollections-ai usa ${usedMb} MB su ${config.dataMaxMb} MB. ` +
-        'Salva o elimina qualche bozza, poi riprova.'
+      `Out of space: retrocollections-ai uses ${usedMb} MB of ${config.dataMaxMb} MB. ` +
+        'Save or delete some drafts, then try again.'
     );
     this.name = 'StorageFullError';
   }
@@ -123,10 +123,12 @@ export const runHousekeeping = async () => {
 
   for (const draft of drafts) {
     if (draft.busy || isRunning(draft.id) || draft.status === 'accepting') continue;
+    // Drafts are created as soon as you start one; empty ones go after a day.
+    const empty = draft.photos.length === 0 && draft.messages.length === 0 && !draft.title;
     const expired =
       draft.status === 'accepted'
         ? now - acceptedAt(draft) > config.acceptedKeepDays * DAY
-        : now - draft.updatedAt > config.draftKeepDays * DAY;
+        : now - draft.updatedAt > (empty ? 1 : config.draftKeepDays) * DAY;
     if (expired) {
       await removeDraft(draft);
       removed += 1;

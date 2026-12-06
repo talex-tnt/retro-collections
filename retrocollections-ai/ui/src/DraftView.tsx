@@ -4,13 +4,18 @@ import { api, itemLink, type Draft, type Status } from './api';
 import { goTo } from './App';
 import Chat from './Chat';
 import DraftPanel from './DraftPanel';
+import { removeDraftJobs } from './uploadQueue';
 import { useLiveDrafts } from './useLiveDrafts';
+import { useUploads } from './useUploads';
 
 export default function DraftView({ draftId, status }: { draftId: string; status: Status | null }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<'chat' | 'draft'>('chat');
   const [accepting, setAccepting] = useState(false);
+  const uploads = useUploads(draftId);
+  const pendingUploads = uploads.filter((job) => job.status !== 'failed').length;
+  const failedUploads = uploads.length - pendingUploads;
 
   const load = useCallback(() => {
     api
@@ -49,6 +54,12 @@ export default function DraftView({ draftId, status }: { draftId: string; status
   const locked = draft.status !== 'draft';
   const accept = () =>
     run(async () => {
+      if (
+        failedUploads > 0 &&
+        !window.confirm(`${failedUploads} photo(s) failed to upload and will not be saved. Continue?`)
+      ) {
+        return;
+      }
       setAccepting(true);
       try {
         await api.accept(draft.id);
@@ -58,7 +69,8 @@ export default function DraftView({ draftId, status }: { draftId: string; status
     });
   const remove = () =>
     run(async () => {
-      if (!window.confirm('Eliminare questa bozza e le sue foto dal Raspberry?')) return;
+      if (!window.confirm('Delete this draft and its photos from the Raspberry Pi?')) return;
+      removeDraftJobs(draft.id);
       await api.deleteDraft(draft.id);
       goTo(null);
     });
@@ -67,35 +79,40 @@ export default function DraftView({ draftId, status }: { draftId: string; status
     <div className="flex flex-wrap gap-2 items-center">
       {draft.status === 'accepted' ? (
         <>
-          <span className="badge badge-success">Salvato nella collezione</span>
-          <span className="text-xs opacity-60">Le foto sono su Drive; la bozza sparirà da qui fra qualche giorno.</span>
+          <span className="badge badge-success">Saved to the collection</span>
           {status && (
             <a className="btn btn-sm btn-primary" href={itemLink(status.siteUrl)}>
-              Apri la collezione
+              Open the collection
             </a>
           )}
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => goTo(null)}>
-            Nuovo item
+            New item
           </button>
+          <span className="text-xs opacity-60 basis-full">
+            The photos are on Drive; this draft is removed from here in a few days.
+          </span>
         </>
       ) : (
         <button
           type="button"
           className="btn btn-sm btn-success"
-          disabled={accepting || draft.busy || locked}
+          disabled={accepting || draft.busy || locked || pendingUploads > 0}
+          title={pendingUploads > 0 ? 'Wait for the photos to finish uploading' : undefined}
           onClick={accept}
         >
           {accepting || draft.status === 'accepting' ? (
             <>
-              <span className="loading loading-spinner loading-xs" /> Salvo…
+              <span className="loading loading-spinner loading-xs" /> Saving…
             </>
+          ) : pendingUploads > 0 ? (
+            `Uploading ${pendingUploads} photo(s)…`
           ) : (
-            '✓ Accetta e salva'
+            '✓ Accept and save'
           )}
         </button>
       )}
       <button type="button" className="btn btn-sm btn-ghost text-error ml-auto" onClick={remove}>
-        Elimina
+        Delete
       </button>
     </div>
   );
@@ -107,20 +124,23 @@ export default function DraftView({ draftId, status }: { draftId: string; status
           Chat {draft.busy && <span className="loading loading-dots loading-xs ml-1" />}
         </button>
         <button type="button" role="tab" className={`tab flex-1 ${tab === 'draft' ? 'tab-active' : ''}`} onClick={() => setTab('draft')}>
-          Bozza
+          Draft
+          {uploads.length > 0 && (
+            <span className={`badge badge-xs ml-1 ${failedUploads ? 'badge-error' : 'badge-info'}`}>{uploads.length}</span>
+          )}
         </button>
       </div>
 
       {error && <div className="alert alert-error text-sm mx-2 py-2">{error}</div>}
       {draft.accept.error && draft.status === 'draft' && (
         <div className="alert alert-error text-sm mx-2 py-2">
-          Salvataggio non riuscito: {draft.accept.error}. Puoi riprovare: riprende da dove si era fermato.
+          Saving failed: {draft.accept.error}. You can try again: it continues where it stopped.
         </div>
       )}
 
       <div className="flex-1 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-3 p-2 min-h-0">
         <section className={`${tab === 'chat' ? 'flex' : 'hidden'} lg:flex flex-col min-h-[60dvh] lg:min-h-0`}>
-          <Chat draft={draft} status={status} onError={setError} />
+          <Chat draft={draft} status={status} pendingUploads={pendingUploads} onError={setError} />
         </section>
         <section className={`${tab === 'draft' ? 'block' : 'hidden'} lg:block space-y-3`}>
           {actions}

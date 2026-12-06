@@ -1,20 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { api, type DraftSummary, type Status } from './api';
 import { goTo } from './App';
+import { enqueue } from './uploadQueue';
 import { useLiveDrafts } from './useLiveDrafts';
 
 const STATUS_LABEL: Record<DraftSummary['status'], string> = {
-  draft: 'Bozza',
-  accepting: 'Salvataggio…',
-  accepted: 'Salvato',
+  draft: 'Draft',
+  accepting: 'Saving…',
+  accepted: 'Saved',
 };
 
-/** Quick add (photos + prompt) and the list of drafts. */
+/** Starts a new item from photos, and lists the drafts. */
 export default function DraftList({ status }: { status: Status | null }) {
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
-  const [files, setFiles] = useState<File[]>([]);
-  const [prompt, setPrompt] = useState('');
   const [model, setModel] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,26 +24,13 @@ export default function DraftList({ status }: { status: Status | null }) {
   useEffect(refresh, [refresh]);
   useLiveDrafts({ onDraft: refresh, onDeleted: refresh });
 
-  // Each pick (e.g. one shot from the camera) adds to the photos already chosen.
-  const addFiles = (picked: File[]) =>
-    setFiles((current) => [
-      ...current,
-      ...picked.filter(
-        (file) => !current.some((entry) => entry.name === file.name && entry.size === file.size && entry.lastModified === file.lastModified)
-      ),
-    ]);
-  const previews = useMemo(() => files.map((file) => ({ file, url: URL.createObjectURL(file) })), [files]);
-  useEffect(() => () => previews.forEach((preview) => URL.revokeObjectURL(preview.url)), [previews]);
-
-  const start = async () => {
+  /** Creates the draft right away; the photos upload in the background. */
+  const start = async (files: File[]) => {
     setBusy(true);
     setError(null);
     try {
       const draft = await api.createDraft(model || status?.defaultModel);
-      if (files.length) await api.addPhotos(draft.id, files);
-      await api.sendMessage(draft.id, prompt);
-      setFiles([]);
-      setPrompt('');
+      if (files.length) await enqueue(draft.id, files);
       goTo(draft.id);
     } catch (err) {
       setError((err as Error).message);
@@ -57,73 +43,50 @@ export default function DraftList({ status }: { status: Status | null }) {
     <div className="max-w-3xl w-full mx-auto p-3 space-y-4">
       <section className="card bg-base-100 border border-base-300 shadow-sm">
         <div className="card-body p-4 gap-3">
-          <h2 className="card-title text-base">Nuovo item</h2>
-          <label className="btn btn-outline btn-primary">
-            📷 {files.length ? `Aggiungi altre foto (${files.length})` : 'Scegli o scatta le foto'}
+          <h2 className="card-title text-base">New item</h2>
+          <p className="text-sm opacity-70">
+            Take or pick the photos. They start uploading right away, and you can add more, retry or remove them
+            later. Then tell the assistant what you know about the item.
+          </p>
+          <label className={`btn btn-primary ${busy ? 'btn-disabled' : ''}`}>
+            {busy ? <span className="loading loading-spinner loading-sm" /> : '📷 Take or choose photos'}
             <input
               type="file"
               accept="image/*"
               multiple
               className="hidden"
+              disabled={busy}
               onChange={(event) => {
-                addFiles(Array.from(event.target.files ?? []));
+                const files = Array.from(event.target.files ?? []);
                 event.target.value = '';
+                if (files.length) void start(files);
               }}
             />
           </label>
-          {files.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto">
-              {previews.map(({ file, url }, index) => (
-                <div key={url} className="relative shrink-0">
-                  <img src={url} alt={file.name} className="h-20 w-20 object-cover rounded-lg border border-base-300" />
-                  <button
-                    type="button"
-                    className="btn btn-circle btn-xs btn-error absolute -top-1 -right-1"
-                    aria-label="Togli foto"
-                    onClick={() => setFiles((current) => current.filter((_, position) => position !== index))}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          <textarea
-            className="textarea textarea-bordered w-full"
-            rows={3}
-            placeholder='Es. "Crash Bandicoot PAL ita, manca il manuale"'
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-          />
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => start([])}>
+              Start without photos
+            </button>
             {status && status.models.length > 1 && (
               <select
-                className="select select-bordered select-sm sm:w-56"
+                className="select select-bordered select-sm sm:w-56 sm:ml-auto"
                 value={model || status.defaultModel}
                 onChange={(event) => setModel(event.target.value)}
-                aria-label="Modello"
+                aria-label="Model"
               >
                 {status.models.map((entry) => (
                   <option key={entry}>{entry}</option>
                 ))}
               </select>
             )}
-            <button
-              type="button"
-              className="btn btn-primary sm:ml-auto"
-              disabled={busy || (files.length === 0 && !prompt.trim())}
-              onClick={start}
-            >
-              {busy ? <span className="loading loading-spinner loading-sm" /> : 'Crea bozza con AI'}
-            </button>
           </div>
           {error && <div className="alert alert-error text-sm py-2">{error}</div>}
         </div>
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold opacity-70 px-1">Bozze</h2>
-        {drafts.length === 0 && <p className="text-sm opacity-60 px-1">Nessuna bozza.</p>}
+        <h2 className="text-sm font-semibold opacity-70 px-1">Drafts</h2>
+        {drafts.length === 0 && <p className="text-sm opacity-60 px-1">No drafts.</p>}
         {drafts.map((draft) => (
           <button
             type="button"
@@ -141,10 +104,10 @@ export default function DraftList({ status }: { status: Status | null }) {
               <div className="h-14 w-14 rounded-lg bg-base-300 shrink-0" />
             )}
             <div className="min-w-0 flex-1">
-              <div className="font-medium truncate">{draft.title || 'Senza titolo'}</div>
+              <div className="font-medium truncate">{draft.title || 'Untitled'}</div>
               <div className="text-xs opacity-60 truncate">
-                {draft.photoCount} foto{draft.collection ? ` · ${draft.collection}` : ''} ·{' '}
-                {new Date(draft.updatedAt).toLocaleString('it-IT')}
+                {draft.photoCount} photo{draft.photoCount === 1 ? '' : 's'}
+                {draft.collection ? ` · ${draft.collection}` : ''} · {new Date(draft.updatedAt).toLocaleString()}
               </div>
             </div>
             {draft.busy && <span className="loading loading-dots loading-sm" />}

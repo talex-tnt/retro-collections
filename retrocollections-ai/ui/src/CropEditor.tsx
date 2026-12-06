@@ -122,14 +122,14 @@ export default function CropEditor({
   return createPortal(
     <div className="fixed inset-0 z-50 bg-black/90 flex flex-col">
       <div className="flex items-center gap-2 p-2 text-white">
-        <span className="font-semibold">Foto {photo.label}</span>
+        <span className="font-semibold">Photo {photo.label}</span>
         <button type="button" className="btn btn-sm btn-ghost text-white" disabled={saving} onClick={() => rotate(-90)}>
           ⟲
         </button>
         <button type="button" className="btn btn-sm btn-ghost text-white" disabled={saving} onClick={() => rotate(90)}>
           ⟳
         </button>
-        <button type="button" className="btn btn-sm btn-ghost text-white ml-auto" onClick={onClose} aria-label="Chiudi">
+        <button type="button" className="btn btn-sm btn-ghost text-white ml-auto" onClick={onClose} aria-label="Close">
           ✕
         </button>
       </div>
@@ -179,10 +179,10 @@ export default function CropEditor({
 
       <div className="flex gap-2 p-3 justify-end bg-black/60">
         <button type="button" className="btn btn-sm btn-ghost text-white" disabled={saving} onClick={() => save(null)}>
-          Nessun ritaglio
+          No crop
         </button>
         <button type="button" className="btn btn-sm btn-primary" disabled={saving || !loaded} onClick={() => save(crop)}>
-          Salva ritaglio
+          Save crop
         </button>
       </div>
     </div>,

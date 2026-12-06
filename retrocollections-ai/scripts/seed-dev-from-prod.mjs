@@ -95,7 +95,14 @@ const scan = async () => {
       collections.push({ id: doc.id, name: doc.data().name, description: doc.data().description, visibility });
     }
   }
-  const tags = (await db.collection(`${base}/public/users/${PROD_UID}/tags`).get()).docs.map((doc) => doc.id);
+  const tagDocs = (await db.collection(`${base}/public/users/${PROD_UID}/tags`).get()).docs;
+  const tags = tagDocs.map((doc) => doc.id);
+  const tagStyles = Object.fromEntries(
+    tagDocs.map((doc) => {
+      const { style, order, priority } = doc.data();
+      return [doc.id, { ...(style ? { style } : {}), ...(order !== undefined ? { order } : {}), ...(priority !== undefined ? { priority } : {}) }];
+    })
+  );
   const items = (await db.collectionGroup('items').where('userId', '==', PROD_UID).get()).docs
     .filter((doc) => doc.ref.path.startsWith(`${base}/`) && doc.ref.path.includes('/collections/'))
     .map((doc) => {
@@ -156,7 +163,7 @@ const scan = async () => {
     .sort((a, b) => a.path.localeCompare(b.path));
 
   await mkdir(SEED_DIR, { recursive: true });
-  await writeFile(`${SEED_DIR}/plan.json`, JSON.stringify({ scannedAt: new Date().toISOString(), collections, tags, items, folders }, null, 2));
+  await writeFile(`${SEED_DIR}/plan.json`, JSON.stringify({ scannedAt: new Date().toISOString(), collections, tags, tagStyles, items, folders }, null, 2));
 
   console.log(`Collections: ${collections.length} | tags: ${tags.length} | items: ${items.length} (${items.filter((i) => i.containerId).length} with a Drive folder)`);
   console.log(`Folders that contain item folders, with their ancestors (${folders.length}):`);
@@ -233,7 +240,13 @@ const apply = async () => {
   }
   const tagsPath = `${base}/public/users/${DEV_UID}/tags`;
   const batch = db.batch();
-  for (const tag of plan.tags) batch.set(db.doc(`${tagsPath}/${tag}`), { createdAt: FieldValue.serverTimestamp() }, { merge: true });
+  for (const tag of plan.tags) {
+    batch.set(
+      db.doc(`${tagsPath}/${tag}`),
+      { createdAt: FieldValue.serverTimestamp(), ...(plan.tagStyles?.[tag] ?? {}) },
+      { merge: true }
+    );
+  }
   await batch.commit();
   console.log(`Collections: ${Object.keys(state.collections).length} | tags: ${plan.tags.length}`);
 
