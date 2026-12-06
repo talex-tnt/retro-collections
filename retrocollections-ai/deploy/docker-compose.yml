@@ -1,0 +1,25 @@
+# retrocollections-ai: AI assistant for Retro Collections (photos + prompt → item draft).
+# Copied to ~/docker/retrocollections-ai/ by scripts/deploy.sh from the
+# retro-collections repository; edit it there, not on the Pi.
+services:
+  retrocollections-ai:
+    build:
+      context: ./app
+      args:
+        - APP_VERSION=${APP_VERSION:-unknown}
+        - GIT_COMMIT=${GIT_COMMIT:-unknown}
+        - BUILD_DATE=${BUILD_DATE:-unknown}
+    image: retrocollections-ai:current
+    container_name: retrocollections-ai
+    restart: unless-stopped
+    env_file:
+      - .env                 # APP_ENV, USER_UID, options (see app/.env.example)
+      - secrets/claude.env   # CLAUDE_CODE_OAUTH_TOKEN (claude setup-token)
+    environment:
+      - TZ=Europe/Rome
+    volumes:
+      - ./data:/data                # drafts, photos, Claude sessions
+      - ./secrets:/secrets:ro       # firebase-service-account-{dev,prod}.json
+    ports:
+      - "5057:8080"
+    mem_limit: 1g

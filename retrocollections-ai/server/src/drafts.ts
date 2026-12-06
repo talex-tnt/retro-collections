@@ -1,0 +1,200 @@
+import { EventEmitter } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, rm, writeFile, rename } from 'node:fs/promises';
+import path from 'node:path';
+
+import { config } from './config.js';
+import type { CropBox, Rotation } from './images.js';
+import type { Visibility } from './firebase.js';
+
+/*
+ * Drafts live on disk under DATA_DIR/drafts/<id>/: draft.json plus the
+ * metadata-free originals in photos/. One process owns them, so a simple
+ * per-draft queue is enough to serialize writes.
+ */
+
+export interface DraftPhoto {
+  id: string;
+  /** Short label the AI and the UI use: p1, p2, ... */
+  label: string;
+  originalName: string;
+  width: number;
+  height: number;
+  rotation: Rotation;
+  crop: CropBox | null;
+  /** Left out of the upload (e.g. a photo with private details). */
+  excluded: boolean;
+  addedAt: number;
+  /** Whether the AI has been sent this photo already. */
+  seenByAi: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant' | 'activity' | 'error';
+  text: string;
+  at: number;
+  photoIds?: string[];
+}
+
+export interface DraftCollection {
+  /** Missing when the AI proposes a new collection. */
+  id?: string;
+  name: string;
+  visibility: Visibility;
+}
+
+export interface DraftFolder {
+  parentId: string;
+  parentPath: string;
+  name: string;
+}
+
+export interface AcceptState {
+  collectionId?: string;
+  folderId?: string;
+  folderName?: string;
+  /** Drive ids reserved per photo, so a retry reuses them. */
+  fileIds?: Record<string, string>;
+  uploaded?: string[];
+  itemId?: string;
+  itemPath?: string;
+  previewId?: string;
+  previewName?: string;
+  completedAt?: number;
+  error?: string;
+}
+
+export interface Draft {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  status: 'draft' | 'accepting' | 'accepted';
+  model: string;
+  sessionId?: string;
+  busy: boolean;
+  title: string;
+  description: string;
+  tags: string[];
+  collection: DraftCollection | null;
+  folder: DraftFolder | null;
+  previewPhotoId: string | null;
+  photos: DraftPhoto[];
+  /** Things the AI wants the user to check, e.g. a possible duplicate. */
+  notes: string;
+  messages: ChatMessage[];
+  accept: AcceptState;
+}
+
+const draftsDir = path.join(config.dataDir, 'drafts');
+const draftDir = (id: string) => path.join(draftsDir, id);
+const draftFile = (id: string) => path.join(draftDir(id), 'draft.json');
+export const photoFile = (draftId: string, photoId: string) =>
+  path.join(draftDir(draftId), 'photos', `${photoId}.jpg`);
+
+export const events = new EventEmitter();
+events.setMaxListeners(100);
+
+const isValidId = (id: string) => /^[a-zA-Z0-9-]{8,64}$/.test(id);
+
+const queues = new Map<string, Promise<unknown>>();
+const serialize = <T>(id: string, task: () => Promise<T>): Promise<T> => {
+  const previous = queues.get(id) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  queues.set(id, next);
+  void next.finally(() => {
+    if (queues.get(id) === next) queues.delete(id);
+  });
+  return next;
+};
+
+const writeDraft = async (draft: Draft) => {
+  const file = draftFile(draft.id);
+  const temp = `${file}.tmp`;
+  await writeFile(temp, JSON.stringify(draft, null, 2));
+  await rename(temp, file);
+  events.emit('draft', draft);
+};
+
+export const getDraft = async (id: string): Promise<Draft | null> => {
+  if (!isValidId(id)) return null;
+  try {
+    return JSON.parse(await readFile(draftFile(id), 'utf8')) as Draft;
+  } catch {
+    return null;
+  }
+};
+
+export const listDrafts = async () => {
+  await mkdir(draftsDir, { recursive: true });
+  const ids = await readdir(draftsDir);
+  const drafts = (await Promise.all(ids.map(getDraft))).filter((draft): draft is Draft => Boolean(draft));
+  return drafts.sort((a, b) => b.updatedAt - a.updatedAt);
+};
+
+export const createDraft = async (model: string) => {
+  const now = Date.now();
+  const draft: Draft = {
+    id: randomUUID(),
+    createdAt: now,
+    updatedAt: now,
+    status: 'draft',
+    model,
+    busy: false,
+    title: '',
+    description: '',
+    tags: [],
+    collection: null,
+    folder: null,
+    previewPhotoId: null,
+    photos: [],
+    notes: '',
+    messages: [],
+    accept: {},
+  };
+  await mkdir(path.join(draftDir(draft.id), 'photos'), { recursive: true });
+  await writeDraft(draft);
+  return draft;
+};
+
+/** Read-modify-write under the draft's queue. */
+export const updateDraft = (id: string, change: (draft: Draft) => void | Promise<void>) =>
+  serialize(id, async () => {
+    const draft = await getDraft(id);
+    if (!draft) throw new Error('Draft not found.');
+    await change(draft);
+    draft.updatedAt = Date.now();
+    await writeDraft(draft);
+    return draft;
+  });
+
+export const deleteDraft = (id: string) =>
+  serialize(id, async () => {
+    if (!isValidId(id)) return;
+    await rm(draftDir(id), { recursive: true, force: true });
+    events.emit('deleted', id);
+  });
+
+export const addMessage = (id: string, message: Omit<ChatMessage, 'id' | 'at'>) =>
+  updateDraft(id, (draft) => {
+    draft.messages.push({ ...message, id: randomUUID(), at: Date.now() });
+  });
+
+export const nextPhotoLabel = (draft: Draft) => {
+  const used = new Set(draft.photos.map((photo) => photo.label));
+  let index = 1;
+  while (used.has(`p${index}`)) index += 1;
+  return `p${index}`;
+};
+
+/** Drafts left "busy" by a crash or restart can be used again. */
+export const resetBusyDrafts = async () => {
+  for (const draft of await listDrafts()) {
+    if (draft.busy || draft.status === 'accepting') {
+      await updateDraft(draft.id, (current) => {
+        current.busy = false;
+        if (current.status === 'accepting') current.status = 'draft';
+      });
+    }
+  }
+};

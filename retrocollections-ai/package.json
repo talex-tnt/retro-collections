@@ -1,0 +1,47 @@
+{
+  "name": "retrocollections-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI assistant that turns photos and a short prompt into Retro Collections items. Runs on the Raspberry Pi.",
+  "type": "module",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env server/src/index.ts",
+    "dev:ui": "vite --config ui/vite.config.ts",
+    "build": "npm run build:server && npm run build:ui",
+    "build:server": "tsc -p server/tsconfig.json",
+    "build:ui": "vite build --config ui/vite.config.ts",
+    "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p ui/tsconfig.json --noEmit",
+    "start": "node server/dist/index.js",
+    "deploy": "./scripts/deploy.sh"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.337",
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "express": "^5.3.0",
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
+    "multer": "^2.5.0",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^24.12.2",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.3.1",
+    "daisyui": "^5.8.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.2",
+    "vite": "^8.4.1"
+  }
+}

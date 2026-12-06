@@ -9,6 +9,7 @@ A monorepo with three independently-installed npm packages (no root workspace; r
 - `retro-collections-web/`: React 19 + TypeScript + Vite SPA (Redux Toolkit / RTK Query, Tailwind 4 + daisyUI, React Compiler via Babel). Talks to Firestore directly with the Firebase client SDK. Deployed to GitHub Pages.
 - `firebase-admin/`: Firestore security rules (`firestore.rules`), indexes, rules test suites, and admin/migration scripts (`db-scripts/`). Deployed with the Firebase CLI.
 - `retro-collections-backend/`: Vercel serverless functions (`api/*.ts`, one handler per file) for things the client can't do: Drive thumbnail proxy, legacy AI image analysis endpoints (superseded by the client-side item assistant), user access requests and approvals (Resend email + firebase-admin), public item listing. `api-unused/` is not deployed.
+- `retrocollections-ai/`: AI assistant that runs on the home Raspberry Pi in Docker (`http://192.168.178.43:5057`, LAN/VPN only). Photos + prompt → item draft refined in a chat, saved on Accept. Node 24 server (Claude Agent SDK with the user's subscription token, sharp, Firebase client signed in as the user via custom token, Drive token from the backend's `/api/drive-token`) plus a React UI. Released with `retrocollections-ai/scripts/deploy.sh` (rsync + build on the Pi). See its README.
 - `scripts/`: standalone shell utilities for managing game image/preview folders (exiftool, etc.), unrelated to the app build.
 
 ## Commands
