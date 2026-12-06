@@ -85,8 +85,27 @@ export const acceptDraft = async (draftId: string) => {
     let previewImage: { id: string; name: string; mimeType: string } | undefined;
     const target = draft.folder;
     if (ordered.length > 0 && target) {
+      // Folders the owner agreed to create (e.g. a missing platform folder),
+      // nested inside the chosen parent; an existing one with the same name
+      // is reused.
+      let containerId: string = draft.accept.containerId ?? '';
+      if (!containerId) {
+        let current: string = target.parentId;
+        for (const name of target.newFolders ?? []) {
+          const clean = safeName(name);
+          if (!clean) continue;
+          const children = await listChildren(current);
+          const existing = children.find((entry) => entry.name.trim().toLowerCase() === clean.toLowerCase());
+          current = existing ? existing.id : (await createFolder(clean, current)).id;
+        }
+        containerId = current;
+        draft = await record(draftId, (accept) => {
+          accept.containerId = current;
+        });
+      }
+
       if (!draft.accept.folderId || !draft.accept.fileIds) {
-        const siblings = await listChildren(target.parentId);
+        const siblings = await listChildren(containerId);
         const folderName = uniqueFolderName(
           safeName(target.name || draft.title),
           siblings.map((entry) => entry.name)
@@ -114,7 +133,7 @@ export const acceptDraft = async (draftId: string) => {
       const { folderId, folderName, fileIds } = draft.accept as Required<Draft['accept']>;
 
       if (!(await fileExists(folderId))) {
-        await createFolder(folderName, target.parentId, folderId);
+        await createFolder(folderName, containerId, folderId);
       }
       imageFolder = { id: folderId, name: folderName };
 

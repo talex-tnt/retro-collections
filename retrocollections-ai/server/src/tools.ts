@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { findSimilarItems, listCollections, listTags } from './collection.js';
 import { config } from './config.js';
 import { folderPath, getEntry, listChildren, FOLDER_MIME } from './drive.js';
-import { getDraft, photoFile, updateDraft, type Draft, type DraftPhoto } from './drafts.js';
+import { getDraft, photoFile, resetFolderProgress, updateDraft, type Draft, type DraftPhoto } from './drafts.js';
 import { renderPhoto, rotatedSize, type Rotation } from './images.js';
 
 /*
@@ -280,24 +280,34 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
 
       tool(
         'set_folder',
-        'Chooses the existing Drive folder in which a new subfolder with the photos is created at accept time.',
+        'Chooses where the photos go: a new item folder is created at accept time inside parentFolderId, or inside newFolders when given. Use newFolders only after the owner agreed in the chat to create them.',
         {
-          parentFolderId: z.string(),
-          folderName: z.string().max(100).optional().describe('Defaults to the title.'),
+          parentFolderId: z.string().describe('An existing folder.'),
+          newFolders: z
+            .array(z.string().max(100))
+            .max(3)
+            .optional()
+            .describe('Missing folders to create inside parentFolderId, outermost first, e.g. ["Playstation 5"]. Only with the owner\'s consent.'),
+          folderName: z.string().max(100).optional().describe('Item folder name. Defaults to the title.'),
         },
-        async ({ parentFolderId, folderName }) =>
+        async ({ parentFolderId, newFolders, folderName }) =>
           run(async () => {
             const entry = await getEntry(parentFolderId);
             if (entry.mimeType !== FOLDER_MIME) return fail(`${entry.name} is not a folder.`);
             const parentPath = await folderPath(parentFolderId);
+            const clean = (newFolders ?? [])
+              .map((name) => name.replace(/[\\/:*?"<>|\n\r\t]/g, ' ').replace(/\s+/g, ' ').trim())
+              .filter(Boolean);
             const draft = await updateDraft(draftId, (current) => {
               current.folder = {
                 parentId: parentFolderId,
                 parentPath,
+                ...(clean.length ? { newFolders: clean } : {}),
                 name: (folderName ?? current.title).replace(/[\\/:*?"<>|\n\r\t]/g, ' ').replace(/\s+/g, ' ').trim(),
               };
+              resetFolderProgress(current);
             });
-            onActivity(`Cartella: ${parentPath}`);
+            onActivity(`Cartella: ${[parentPath, ...clean.map((name) => `${name} (nuova)`)].filter(Boolean).join(' / ')}`);
             return text(draft.folder);
           })
       ),

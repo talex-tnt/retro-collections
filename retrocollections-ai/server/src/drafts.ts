@@ -47,11 +47,16 @@ export interface DraftCollection {
 export interface DraftFolder {
   parentId: string;
   parentPath: string;
+  /** Folders to create inside parentId, outermost first, before the item folder. */
+  newFolders?: string[];
+  /** Item folder name; defaults to the title. */
   name: string;
 }
 
 export interface AcceptState {
   collectionId?: string;
+  /** Folder that contains the item folder, once newFolders exist. */
+  containerId?: string;
   folderId?: string;
   folderName?: string;
   /** Drive ids reserved per photo, so a retry reuses them. */
@@ -197,4 +202,13 @@ export const resetBusyDrafts = async () => {
       });
     }
   }
+};
+
+/** A new target folder invalidates a half-done accept that uploaded nothing yet. */
+export const resetFolderProgress = (draft: Draft) => {
+  if (draft.accept.uploaded?.length) return;
+  delete draft.accept.containerId;
+  delete draft.accept.folderId;
+  delete draft.accept.folderName;
+  delete draft.accept.fileIds;
 };

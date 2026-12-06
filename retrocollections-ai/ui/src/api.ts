@@ -37,6 +37,8 @@ export interface DraftCollection {
 export interface DraftFolder {
   parentId: string;
   parentPath: string;
+  /** Missing folders created inside parentId at accept time. */
+  newFolders?: string[];
   name: string;
 }
 

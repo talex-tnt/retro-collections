@@ -21,6 +21,7 @@ import {
   nextPhotoLabel,
   photoFile,
   resetBusyDrafts,
+  resetFolderProgress,
   updateDraft,
   type Draft,
 } from './drafts.js';
@@ -167,7 +168,10 @@ app.patch(
       }
       if (typeof body.notes === 'string') current.notes = body.notes.slice(0, 1000);
       if (body.collection !== undefined) current.collection = body.collection;
-      if (body.folder !== undefined) current.folder = body.folder;
+      if (body.folder !== undefined) {
+        current.folder = body.folder;
+        resetFolderProgress(current);
+      }
       if (typeof body.previewPhotoId === 'string' && current.photos.some((p) => p.id === body.previewPhotoId)) {
         current.previewPhotoId = body.previewPhotoId;
       }

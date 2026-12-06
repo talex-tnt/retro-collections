@@ -322,6 +322,22 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
           >
             {draft.folder ? `📁 ${draft.folder.parentPath || 'Il mio Drive'}` : 'Scegli dove creare la cartella'}
           </button>
+          {draft.folder?.newFolders && draft.folder.newFolders.length > 0 && (
+            <div className="alert alert-warning text-xs py-2 flex items-center">
+              <span className="flex-1">
+                Verrà creata anche: <b>{draft.folder.newFolders.join(' / ')}</b>
+              </span>
+              {!disabled && (
+                <button
+                  type="button"
+                  className="btn btn-xs btn-ghost"
+                  onClick={() => draft.folder && save({ folder: { ...draft.folder, newFolders: [] } })}
+                >
+                  Non crearla
+                </button>
+              )}
+            </div>
+          )}
           {draft.folder && (
             <EditableText
               value={draft.folder.name}
@@ -349,7 +365,14 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
           initialId={draft.folder?.parentId}
           onClose={() => setPickingFolder(false)}
           onPick={(folder) => {
-            void save({ folder: { parentId: folder.id, parentPath: folder.path, name: draft.folder?.name || draft.title } });
+            void save({
+              folder: {
+                parentId: folder.id,
+                parentPath: folder.path,
+                newFolders: folder.newFolders,
+                name: draft.folder?.name || draft.title,
+              },
+            });
             setPickingFolder(false);
           }}
         />

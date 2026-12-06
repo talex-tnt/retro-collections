@@ -12,7 +12,7 @@ export default function FolderPicker({
   onClose,
 }: {
   initialId?: string;
-  onPick: (folder: { id: string; path: string }) => void;
+  onPick: (folder: { id: string; path: string; newFolders?: string[] }) => void;
   onClose: () => void;
 }) {
   const [stack, setStack] = useState<string[]>([initialId ?? '']);
@@ -77,14 +77,29 @@ export default function FolderPicker({
             {listing && folders.length === 0 && <li className="opacity-60 text-sm p-2">Nessuna sottocartella</li>}
           </ul>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={!listing || listing.id === 'root'}
-          onClick={() => listing && onPick({ id: listing.id, path: listing.path })}
-        >
-          Crea la cartella dell'item qui
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={!listing}
+            title="La cartella viene creata solo quando accetti la bozza"
+            onClick={() => {
+              if (!listing) return;
+              const name = window.prompt(`Nuova cartella dentro "${listing.path || 'Il mio Drive'}"`);
+              if (name?.trim()) onPick({ id: listing.id, path: listing.path, newFolders: [name.trim()] });
+            }}
+          >
+            + Nuova cartella qui
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary flex-1"
+            disabled={!listing || listing.id === 'root'}
+            onClick={() => listing && onPick({ id: listing.id, path: listing.path })}
+          >
+            Usa questa cartella
+          </button>
+        </div>
       </div>
       <button type="button" className="modal-backdrop" onClick={onClose} aria-label="Chiudi" />
     </div>,
