@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api, type DraftSummary, type Status } from './api';
 import { goTo } from './App';
@@ -25,6 +25,17 @@ export default function DraftList({ status }: { status: Status | null }) {
   useEffect(refresh, [refresh]);
   useLiveDrafts({ onDraft: refresh, onDeleted: refresh });
 
+  // Each pick (e.g. one shot from the camera) adds to the photos already chosen.
+  const addFiles = (picked: File[]) =>
+    setFiles((current) => [
+      ...current,
+      ...picked.filter(
+        (file) => !current.some((entry) => entry.name === file.name && entry.size === file.size && entry.lastModified === file.lastModified)
+      ),
+    ]);
+  const previews = useMemo(() => files.map((file) => ({ file, url: URL.createObjectURL(file) })), [files]);
+  useEffect(() => () => previews.forEach((preview) => URL.revokeObjectURL(preview.url)), [previews]);
+
   const start = async () => {
     setBusy(true);
     setError(null);
@@ -32,6 +43,8 @@ export default function DraftList({ status }: { status: Status | null }) {
       const draft = await api.createDraft(model || status?.defaultModel);
       if (files.length) await api.addPhotos(draft.id, files);
       await api.sendMessage(draft.id, prompt);
+      setFiles([]);
+      setPrompt('');
       goTo(draft.id);
     } catch (err) {
       setError((err as Error).message);
@@ -46,24 +59,32 @@ export default function DraftList({ status }: { status: Status | null }) {
         <div className="card-body p-4 gap-3">
           <h2 className="card-title text-base">Nuovo item</h2>
           <label className="btn btn-outline btn-primary">
-            📷 {files.length ? `${files.length} foto scelte` : 'Scegli o scatta le foto'}
+            📷 {files.length ? `Aggiungi altre foto (${files.length})` : 'Scegli o scatta le foto'}
             <input
               type="file"
               accept="image/*"
               multiple
               className="hidden"
-              onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
+              onChange={(event) => {
+                addFiles(Array.from(event.target.files ?? []));
+                event.target.value = '';
+              }}
             />
           </label>
           {files.length > 0 && (
             <div className="flex gap-2 overflow-x-auto">
-              {files.map((file) => (
-                <img
-                  key={`${file.name}-${file.size}`}
-                  src={URL.createObjectURL(file)}
-                  alt={file.name}
-                  className="h-20 w-20 object-cover rounded-lg border border-base-300 shrink-0"
-                />
+              {previews.map(({ file, url }, index) => (
+                <div key={url} className="relative shrink-0">
+                  <img src={url} alt={file.name} className="h-20 w-20 object-cover rounded-lg border border-base-300" />
+                  <button
+                    type="button"
+                    className="btn btn-circle btn-xs btn-error absolute -top-1 -right-1"
+                    aria-label="Togli foto"
+                    onClick={() => setFiles((current) => current.filter((_, position) => position !== index))}
+                  >
+                    ✕
+                  </button>
+                </div>
               ))}
             </div>
           )}
