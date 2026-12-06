@@ -14,7 +14,6 @@ import { driveStatus, folderPath, listChildren } from './drive.js';
 import {
   addMessage,
   createDraft,
-  deleteDraft,
   events,
   getDraft,
   listDrafts,
@@ -26,6 +25,7 @@ import {
   type Draft,
 } from './drafts.js';
 import { getSignedInUser } from './firebase.js';
+import { ensureSpaceFor, removeDraft, startHousekeeping, StorageFullError, storageStatus } from './housekeeping.js';
 import { ingestPhoto, normalizeCrop, renderPhoto, type Rotation } from './images.js';
 
 const app = express();
@@ -94,6 +94,7 @@ app.get(
       defaultModel: config.defaultModel,
       siteUrl: config.siteUrl,
       missingSetup: missing,
+      storage: await storageStatus(),
     };
     if (missing.length === 0) {
       try {
@@ -187,7 +188,7 @@ app.delete(
     const draft = await loadDraft(req, res);
     if (!draft) return;
     stopTurn(draft.id);
-    await deleteDraft(draft.id);
+    await removeDraft(draft);
     res.status(204).end();
   })
 );
@@ -202,6 +203,7 @@ app.post(
     if (!draft || !isEditable(draft, res)) return;
     const files = (req.files as Express.Multer.File[] | undefined) ?? [];
     if (files.length === 0) return res.status(400).json({ error: 'Nessuna foto ricevuta.' });
+    await ensureSpaceFor(files.reduce((sum, file) => sum + file.size, 0));
 
     const added: { id: string; name: string; width: number; height: number }[] = [];
     for (const file of files) {
@@ -358,12 +360,17 @@ if (existsSync(config.uiDir)) {
 }
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  console.error('[http]', error);
   if (res.headersSent) return;
+  if (error instanceof StorageFullError) {
+    res.status(507).json({ error: error.message });
+    return;
+  }
+  console.error('[http]', error);
   res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
 });
 
 await resetBusyDrafts();
+startHousekeeping();
 app.listen(config.port, () => {
   const missing = missingSetup();
   console.log(

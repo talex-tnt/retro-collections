@@ -94,7 +94,8 @@ remote "cd $PI_DIR \
       && docker tag retrocollections-ai:current retrocollections-ai:previous || true) \
   && APP_VERSION='$VERSION' GIT_COMMIT='$COMMIT' BUILD_DATE='$BUILD_DATE' docker compose build \
   && docker compose up -d \
-  && docker image prune -f >/dev/null"
+  && docker image prune -f >/dev/null \
+  && docker builder prune -af --filter until=72h >/dev/null"
 
 wait_for_health
 echo "Open http://192.168.178.43:5057"

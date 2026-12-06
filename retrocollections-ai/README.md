@@ -30,6 +30,17 @@ retrocollections-ai container (Node 24)
 - **Accept is resumable:** Drive ids are reserved before uploading and each step is recorded in the draft, so pressing Accept again after an error continues without duplicates.
 - **Drafts** live in `data/drafts/<id>/` (`draft.json` + `photos/`). Claude's session transcripts are in `data/home/.claude/`. Both are inside `~/docker`, so the Pi's nightly backup covers them.
 
+### Disk usage and cleanup
+
+Everything the service stores lives in `data/` (drafts with their photos, Claude session transcripts, Claude Code's own cache). A housekeeping job runs at start and every 6 hours:
+
+- **saved drafts** are deleted `ACCEPTED_KEEP_DAYS` (default 3) after Accept: their photos are on Drive by then;
+- **unsaved drafts** nobody touched for `DRAFT_KEEP_DAYS` (default 30) are deleted;
+- each deleted draft takes its Claude transcript with it; transcripts without a draft, Claude Code logs, caches and config backups older than 7 days go too;
+- **`DATA_MAX_MB`** (default 2048) caps `data/`: above 90% the oldest saved drafts are deleted early, and when it's full new photos are refused (HTTP 507) until you save or delete drafts. Unsaved drafts are never deleted to make room.
+
+Deleting a draft from the UI removes its photos and transcript immediately. The footer shows the space used. Each deploy also removes dangling images and Docker build cache older than 3 days, keeping the current and previous image for `--rollback`.
+
 ### Privacy
 
 - Photos go to Claude scaled down (`AI_IMAGE_MAX_SIZE`, default 1568 px) and without metadata.

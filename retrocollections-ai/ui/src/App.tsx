@@ -39,6 +39,9 @@ export default function App() {
       ? ['Google Drive non è collegato: sul sito apri il menu utente → "Connect Google Drive".']
       : []),
     ...(statusError ? [`Il server non risponde: ${statusError}`] : []),
+    ...(status?.storage && status.storage.usedMb > status.storage.maxMb * 0.9
+      ? [`Spazio quasi esaurito: ${status.storage.usedMb} MB su ${status.storage.maxMb} MB. Salva o elimina qualche bozza.`]
+      : []),
   ];
 
   return (
@@ -74,6 +77,7 @@ export default function App() {
       <footer className="text-[11px] opacity-50 text-center py-2">
         retrocollections-ai {status?.version ?? ''} · {status?.commit?.slice(0, 7) ?? ''}
         {status?.user?.email ? ` · ${status.user.email}` : ''}
+        {status?.storage ? ` · ${status.storage.usedMb}/${status.storage.maxMb} MB` : ''}
       </footer>
     </div>
   );

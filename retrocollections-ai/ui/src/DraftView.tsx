@@ -68,6 +68,7 @@ export default function DraftView({ draftId, status }: { draftId: string; status
       {draft.status === 'accepted' ? (
         <>
           <span className="badge badge-success">Salvato nella collezione</span>
+          <span className="text-xs opacity-60">Le foto sono su Drive; la bozza sparirà da qui fra qualche giorno.</span>
           {status && (
             <a className="btn btn-sm btn-primary" href={itemLink(status.siteUrl)}>
               Apri la collezione

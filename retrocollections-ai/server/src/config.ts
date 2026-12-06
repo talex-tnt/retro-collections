@@ -78,6 +78,12 @@ export const config = {
   driveImageMaxSize: Number(readEnv('DRIVE_IMAGE_MAX_SIZE', '0')),
   /** Longest side of photos sent to the AI. */
   aiImageMaxSize: Number(readEnv('AI_IMAGE_MAX_SIZE', '1568')),
+  /** Days a saved draft (photos already on Drive) is kept. */
+  acceptedKeepDays: Number(readEnv('ACCEPTED_KEEP_DAYS', '3')),
+  /** Days an untouched, unsaved draft is kept. */
+  draftKeepDays: Number(readEnv('DRAFT_KEEP_DAYS', '30')),
+  /** Cap on DATA_DIR (drafts, photos, Claude sessions), in MB. */
+  dataMaxMb: Number(readEnv('DATA_MAX_MB', '2048')),
   version: readEnv('APP_VERSION', readPackageVersion()),
   commit: readEnv('GIT_COMMIT', 'unknown'),
   buildDate: readEnv('BUILD_DATE', 'unknown'),

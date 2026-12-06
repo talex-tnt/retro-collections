@@ -88,6 +88,7 @@ export interface Status {
   defaultModel: string;
   siteUrl: string;
   missingSetup: string[];
+  storage?: { usedMb: number; maxMb: number };
   user?: { uid: string; email: string | null; displayName: string | null; enabled: boolean };
   userError?: string;
   drive?: { connected: boolean; googleEmail?: string | null };
