@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { api, type DraftSummary, type ItemSummary, type Status } from './api';
 import { goTo } from './App';
-import { enqueue } from './uploadQueue';
+import { enqueue, removeDraftJobs } from './uploadQueue';
 import { useLiveDrafts } from './useLiveDrafts';
 
 const STATUS_LABEL: Record<DraftSummary['status'], string> = {
@@ -68,7 +68,11 @@ function FixItem({ model }: { model: string }) {
           <ul className="divide-y divide-base-300">
             {items.map((item) => (
               <li key={item.path}>
-                <button type="button" className="w-full text-left py-2 hover:bg-base-200 rounded px-1" onClick={() => open(item)}>
+                <button
+                  type="button"
+                  className="w-full text-left py-2 hover:bg-base-200 rounded px-1"
+                  onClick={() => open(item)}
+                >
                   <div className="font-medium text-sm">{item.name}</div>
                   <div className="text-xs opacity-60">
                     {item.collectionName ?? ''}
@@ -92,10 +96,29 @@ export default function DraftList({ status }: { status: Status | null }) {
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
-    api.drafts().then(setDrafts).catch(() => undefined);
+    api
+      .drafts()
+      .then(setDrafts)
+      .catch(() => undefined);
   }, []);
   useEffect(refresh, [refresh]);
   useLiveDrafts({ onDraft: refresh, onDeleted: refresh, onResync: refresh });
+
+  const removeDraft = async (draft: DraftSummary) => {
+    const question =
+      draft.status === 'accepted'
+        ? `Delete the draft "${draft.title}" from the Raspberry Pi? The item stays in the collection and its photos on Drive.`
+        : `Delete the draft "${draft.title || 'Untitled'}" and its photos from the Raspberry Pi?`;
+    if (!window.confirm(question)) return;
+    setError(null);
+    try {
+      removeDraftJobs(draft.id);
+      await api.deleteDraft(draft.id);
+      refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
 
   /** Creates the draft right away; the photos upload in the background. */
   const start = async (files: File[]) => {
@@ -118,8 +141,8 @@ export default function DraftList({ status }: { status: Status | null }) {
         <div className="card-body p-4 gap-3">
           <h2 className="card-title text-base">New item</h2>
           <p className="text-sm opacity-70">
-            Take or pick the photos. They start uploading right away, and you can add more, retry or remove them
-            later. Then tell the assistant what you know about the item.
+            Take or pick the photos. They start uploading right away, and you can add more, retry or remove them later.
+            Then tell the assistant what you know about the item.
           </p>
           <label className={`btn btn-primary ${busy ? 'btn-disabled' : ''}`}>
             {busy ? <span className="loading loading-spinner loading-sm" /> : '📷 Take or choose photos'}
@@ -163,33 +186,46 @@ export default function DraftList({ status }: { status: Status | null }) {
         <h2 className="text-sm font-semibold opacity-70 px-1">Drafts</h2>
         {drafts.length === 0 && <p className="text-sm opacity-60 px-1">No drafts.</p>}
         {drafts.map((draft) => (
-          <button
-            type="button"
+          <div
             key={draft.id}
-            onClick={() => goTo(draft.id)}
-            className="w-full flex items-center gap-3 p-2 rounded-xl bg-base-100 border border-base-300 hover:border-primary text-left"
+            className="flex items-center gap-1 rounded-xl bg-base-100 border border-base-300 hover:border-primary"
           >
-            {draft.previewPhotoId ? (
-              <img
-                src={`/api/drafts/${draft.id}/photos/${draft.previewPhotoId}?variant=thumb`}
-                alt=""
-                className="h-14 w-14 object-cover rounded-lg shrink-0"
-              />
-            ) : (
-              <div className="h-14 w-14 rounded-lg bg-base-300 shrink-0" />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="font-medium truncate">{draft.title || 'Untitled'}</div>
-              <div className="text-xs opacity-60 truncate">
-                {draft.photoCount} photo{draft.photoCount === 1 ? '' : 's'}
-                {draft.collection ? ` · ${draft.collection}` : ''} · {new Date(draft.updatedAt).toLocaleString()}
+            <button
+              type="button"
+              onClick={() => goTo(draft.id)}
+              className="flex-1 min-w-0 flex items-center gap-3 p-2 text-left"
+            >
+              {draft.previewPhotoId ? (
+                <img
+                  src={`/api/drafts/${draft.id}/photos/${draft.previewPhotoId}?variant=thumb`}
+                  alt=""
+                  className="h-14 w-14 object-cover rounded-lg shrink-0"
+                />
+              ) : (
+                <div className="h-14 w-14 rounded-lg bg-base-300 shrink-0" />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="font-medium truncate">{draft.title || 'Untitled'}</div>
+                <div className="text-xs opacity-60 truncate">
+                  {draft.photoCount} photo{draft.photoCount === 1 ? '' : 's'}
+                  {draft.collection ? ` · ${draft.collection}` : ''} · {new Date(draft.updatedAt).toLocaleString()}
+                </div>
               </div>
-            </div>
-            {draft.busy && <span className="loading loading-dots loading-sm" />}
-            <span className={`badge badge-sm ${draft.status === 'accepted' ? 'badge-success' : 'badge-ghost'}`}>
-              {STATUS_LABEL[draft.status]}
-            </span>
-          </button>
+              {draft.busy && <span className="loading loading-dots loading-sm" />}
+              <span className={`badge badge-sm ${draft.status === 'accepted' ? 'badge-success' : 'badge-ghost'}`}>
+                {STATUS_LABEL[draft.status]}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-square text-error mr-1 shrink-0"
+              aria-label={`Delete ${draft.title || 'draft'}`}
+              title="Delete this draft"
+              onClick={() => void removeDraft(draft)}
+            >
+              ✕
+            </button>
+          </div>
         ))}
       </section>
     </div>

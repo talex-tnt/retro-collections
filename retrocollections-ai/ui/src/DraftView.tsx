@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api, hasUnsavedChanges, itemLink, type Draft, type Status } from './api';
 import { goTo } from './App';
 import Chat from './Chat';
 import DraftPanel from './DraftPanel';
 import DriveReconnect from './DriveReconnect';
-import { removeDraftJobs } from './uploadQueue';
+import { jobsOf, removeDraftJobs } from './uploadQueue';
 import { useLiveDrafts } from './useLiveDrafts';
 import { useUploads } from './useUploads';
 
@@ -25,6 +25,28 @@ export default function DraftView({ draftId, status }: { draftId: string; status
       .catch((err: Error) => setError(err.message));
   }, [draftId]);
   useEffect(load, [load]);
+
+  // "Start without photos" creates the draft at once: if it's left without
+  // photos, messages or a title, don't keep it around.
+  const latest = useRef<Draft | null>(null);
+  latest.current = draft;
+  useEffect(
+    () => () => {
+      const current = latest.current;
+      const empty =
+        current &&
+        current.status === 'draft' &&
+        !current.busy &&
+        current.photos.length === 0 &&
+        current.messages.length === 0 &&
+        !current.title.trim() &&
+        !current.description.trim() &&
+        current.tags.length === 0 &&
+        jobsOf(current.id).length === 0;
+      if (empty) void api.deleteDraft(current.id).catch(() => undefined);
+    },
+    [draftId],
+  );
 
   // Belt and braces: while the assistant works, also check every few seconds.
   const busy = Boolean(draft?.busy || draft?.status === 'accepting');
@@ -113,7 +135,12 @@ export default function DraftView({ draftId, status }: { draftId: string; status
               >
                 {accepting ? <span className="loading loading-spinner loading-xs" /> : '✓'} Save changes
               </button>
-              <button type="button" className="btn btn-sm btn-ghost" disabled={accepting || draft.busy} onClick={undoChanges}>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                disabled={accepting || draft.busy}
+                onClick={undoChanges}
+              >
                 Undo changes
               </button>
             </>
@@ -162,13 +189,25 @@ export default function DraftView({ draftId, status }: { draftId: string; status
   return (
     <div className="flex-1 flex flex-col min-h-0 max-w-7xl w-full mx-auto">
       <div role="tablist" className="tabs tabs-box m-2 lg:hidden">
-        <button type="button" role="tab" className={`tab flex-1 ${tab === 'chat' ? 'tab-active' : ''}`} onClick={() => setTab('chat')}>
+        <button
+          type="button"
+          role="tab"
+          className={`tab flex-1 ${tab === 'chat' ? 'tab-active' : ''}`}
+          onClick={() => setTab('chat')}
+        >
           Chat {draft.busy && <span className="loading loading-dots loading-xs ml-1" />}
         </button>
-        <button type="button" role="tab" className={`tab flex-1 ${tab === 'draft' ? 'tab-active' : ''}`} onClick={() => setTab('draft')}>
+        <button
+          type="button"
+          role="tab"
+          className={`tab flex-1 ${tab === 'draft' ? 'tab-active' : ''}`}
+          onClick={() => setTab('draft')}
+        >
           Draft
           {uploads.length > 0 && (
-            <span className={`badge badge-xs ml-1 ${failedUploads ? 'badge-error' : 'badge-info'}`}>{uploads.length}</span>
+            <span className={`badge badge-xs ml-1 ${failedUploads ? 'badge-error' : 'badge-info'}`}>
+              {uploads.length}
+            </span>
           )}
         </button>
       </div>
