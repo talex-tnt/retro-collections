@@ -455,11 +455,13 @@ app.get('/api/events', (req, res) => {
     Connection: 'keep-alive',
   });
   const send = (type: string, data: unknown) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+  res.write('retry: 3000\n\n');
   const onDraft = (draft: Draft) => send('draft', draft);
   const onDeleted = (id: string) => send('deleted', { id });
   events.on('draft', onDraft);
   events.on('deleted', onDeleted);
-  const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+  // A real event (not a comment), so the page can tell a dead stream from a quiet one.
+  const ping = setInterval(() => send('ping', {}), 15000);
   req.on('close', () => {
     clearInterval(ping);
     events.off('draft', onDraft);

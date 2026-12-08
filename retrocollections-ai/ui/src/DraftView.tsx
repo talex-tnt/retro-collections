@@ -26,7 +26,16 @@ export default function DraftView({ draftId, status }: { draftId: string; status
   }, [draftId]);
   useEffect(load, [load]);
 
+  // Belt and braces: while the assistant works, also check every few seconds.
+  const busy = Boolean(draft?.busy || draft?.status === 'accepting');
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && load(), 5000);
+    return () => window.clearInterval(timer);
+  }, [busy, load]);
+
   useLiveDrafts({
+    onResync: load,
     onDraft: (updated) => {
       if (updated.id === draftId) setDraft(updated);
     },

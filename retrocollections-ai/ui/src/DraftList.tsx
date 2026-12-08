@@ -95,7 +95,7 @@ export default function DraftList({ status }: { status: Status | null }) {
     api.drafts().then(setDrafts).catch(() => undefined);
   }, []);
   useEffect(refresh, [refresh]);
-  useLiveDrafts({ onDraft: refresh, onDeleted: refresh });
+  useLiveDrafts({ onDraft: refresh, onDeleted: refresh, onResync: refresh });
 
   /** Creates the draft right away; the photos upload in the background. */
   const start = async (files: File[]) => {
