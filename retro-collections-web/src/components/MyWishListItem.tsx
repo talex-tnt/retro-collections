@@ -150,10 +150,9 @@ function MyWishListItem({
   };
 
   return (
-    <motion.div
-      layoutId={`wish-expandable-${wish.id}`}
-      className="flex flex-col gap-2 sm:rounded-lg sm:border sm:border-base-300 bg-base-200 p-4"
-    >
+    // No layoutId: ExpandableMotion's modal uses expandable-<item.id>, so it
+    // never matched, and on every row it made the list slow to render.
+    <motion.div className="flex flex-col gap-2 sm:rounded-lg sm:border sm:border-base-300 bg-base-200 p-4">
       <div className="flex items-center gap-2">
         {showTags && (
           <WishTags

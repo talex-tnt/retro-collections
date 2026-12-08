@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { useExpandLayoutId } from '../hooks/useExpandLayoutId';
 import type { Item } from '../api/firestore/services/misc/userItems';
 import ItemActions from './ItemActions';
 import { useState } from 'react';
@@ -17,6 +18,8 @@ interface MyListItemProps {
   showTags?: boolean;
   isPublicItem: boolean;
   onExpand?: () => void;
+  /** Injected by ExpandableMotion. */
+  isExpanded?: boolean;
   collectionId?: string;
   readonly: boolean;
   showPreview?: boolean;
@@ -28,6 +31,7 @@ function MyListItem({
   userId,
   showTags = true,
   onExpand,
+  isExpanded,
   isPublicItem,
   collectionId: collectionIdProp,
   showPreview = true,
@@ -146,9 +150,10 @@ function MyListItem({
       console.error('Error updating image folder:', error);
     }
   };
+  const expandLayout = useExpandLayoutId(`expandable-${item.id}`, isExpanded);
   return (
     <motion.div
-      layoutId={`expandable-${item.id}`}
+      {...expandLayout}
       className="flex flex-col gap-2 sm:rounded-lg sm:border sm:border-base-300 bg-base-200 p-4"
       // onClick={(e) => {
       //   const target = e.target as HTMLElement;

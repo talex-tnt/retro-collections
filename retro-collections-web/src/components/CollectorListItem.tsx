@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { useExpandLayoutId } from '../hooks/useExpandLayoutId';
 import type { Item } from '../api/firestore/services/misc/userItems';
 import Tags from './Tags';
 import { FiMaximize2 as Minimize } from 'react-icons/fi';
@@ -7,6 +8,8 @@ interface CollectorListItemProps {
   item: Item;
   showTags?: boolean;
   onExpand?: () => void;
+  /** Injected by ExpandableMotion. */
+  isExpanded?: boolean;
   showPreview?: boolean;
 }
 
@@ -15,6 +18,7 @@ function CollectorListItem({
   showTags = true,
   showPreview = true,
   onExpand,
+  isExpanded,
 }: CollectorListItemProps) {
   const imagePreview = item?.metadata?.previewImage as
     | {
@@ -25,9 +29,10 @@ function CollectorListItem({
       }
     | undefined;
 
+  const expandLayout = useExpandLayoutId(`expandable-${item.id}`, isExpanded);
   return (
     <motion.div
-      layoutId={`expandable-${item.id}`}
+      {...expandLayout}
       className="flex flex-col gap-2 sm:rounded-lg sm:border sm:border-base-300 bg-base-200 p-4 cursor-pointer"
       onClick={onExpand}
     >
