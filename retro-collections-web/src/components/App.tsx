@@ -10,6 +10,7 @@ import MyCollectionsPage from '../pages/MyCollectionsPage';
 import MyWishlistsPage from '../pages/MyWishlistsPage';
 import ProfilePage from '../pages/ProfilePage';
 import TagsPage from '../pages/TagsPage';
+import SharedLinkPage from '../pages/SharedLinkPage';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot, Timestamp } from 'firebase/firestore';
@@ -291,6 +292,15 @@ function App() {
                     element={<Navigate to="/my-collectibles" />}
                   />
                   <Route path="/profile" element={<ProfilePage />} />
+                  {/* Shared links, see utils/itemLinks.ts */}
+                  <Route
+                    path="/item/:userId/:visibility/:collectionId/:itemId"
+                    element={<SharedLinkPage />}
+                  />
+                  <Route
+                    path="/collection/:userId/:visibility/:collectionId"
+                    element={<SharedLinkPage />}
+                  />
                   <Route
                     path="/my-collectibles/*"
                     element={<MyCollectiblesPage />}

@@ -43,6 +43,7 @@ export const {
   useGetRuntimeConfigQuery,
 
   useGetAllUserItemsQuery,
+  useGetUserItemByIdQuery,
   useGetAllUserItemsCountQuery,
   useGetUserItemsQuery,
   useGetUserItemsCountQuery,

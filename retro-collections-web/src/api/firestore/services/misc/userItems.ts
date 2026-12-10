@@ -1,5 +1,6 @@
 import {
   collection,
+  getDoc,
   getDocs,
   addDoc,
   setDoc,
@@ -630,6 +631,49 @@ const getUserItemsEndpoints = (builder: FirestoreBuilder) => ({
           ]
         : [];
     },
+  }),
+
+  /** One item, for shared links (#/item/...). null if it doesn't exist. */
+  getUserItemById: builder.query<
+    Item | null,
+    {
+      userId: string;
+      isPublicItem: boolean;
+      collectionId?: string;
+      itemId: string;
+    }
+  >({
+    async queryFn({ userId, isPublicItem, collectionId, itemId }) {
+      const path = await getUserCollectionPath({
+        visibility: isPublicItem ? 'public' : 'private',
+        resourceType: 'items',
+        userId,
+        collectionId,
+      });
+      try {
+        const snapshot = await getDoc(doc(db, path, itemId));
+        if (!snapshot.exists()) return { data: null };
+        return {
+          data: mapItemDoc(snapshot as QueryDocumentSnapshot<DocumentData>),
+        };
+      } catch (error) {
+        return {
+          error: createFirestoreApiError(
+            {
+              apiEndpoint: 'getUserItemById',
+              operation: 'GET',
+              firebaseFunc: 'getDoc',
+              path,
+              segmentPaths: [itemId],
+            },
+            error
+          ),
+        };
+      }
+    },
+    providesTags: (_result, _error, { itemId }) => [
+      { type: 'UserItems', id: itemId },
+    ],
   }),
 
   createUserItem: builder.mutation<Item, ItemInput>({

@@ -37,9 +37,9 @@ function MyCollectionsPage() {
     const targetSubPath = currentCollectionId ? 'collections' : tab;
     navigate(`/my-collections/${newVis}/${targetSubPath}`);
   };
-  if (!user) {
-    return <Navigate to="/" replace />;
-  }
+  // While the sign-in is restored (e.g. on reload or from a shared link),
+  // wait instead of redirecting to the home page.
+  if (!user) return null;
   return (
     <div>
       <MyItemsBreadcrumb

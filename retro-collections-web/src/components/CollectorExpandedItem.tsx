@@ -4,6 +4,8 @@ import ItemImages from './ItemImages';
 import { useDisableScroll, useUISettings } from '../utils/hooks';
 import { FiMinimize2 as Minimize } from 'react-icons/fi';
 import { PreviewImage } from './PreviewImage';
+import CopyLinkButton from './CopyLinkButton';
+import { itemLinkPath } from '../utils/itemLinks';
 
 interface CollectorExpandedItemProps {
   item: Item;
@@ -49,9 +51,19 @@ function CollectorExpandedItem({
         <p className="font-bold text-lg cursor-pointer hover:underline ">
           {item.name}
         </p>
+        <CopyLinkButton
+          label="Copy link to this item"
+          className="ml-auto btn btn-sm btn-ghost"
+          path={itemLinkPath({
+            userId: item.userId,
+            isPublic: true,
+            collectionId: item.collectionId,
+            itemId: item.id,
+          })}
+        />
         <button
           type="button"
-          className="ml-auto btn btn-sm btn-ghost"
+          className="btn btn-sm btn-ghost"
           onClick={onClose}
         >
           <Minimize className="w-4 h-4" />

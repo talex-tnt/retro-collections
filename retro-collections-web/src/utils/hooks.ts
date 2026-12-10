@@ -13,7 +13,9 @@ import { initGoogleDriveAuth } from '../api/google-drive/googleDriveAuth';
 import { initGoogleDriveAuthWrite } from '../api/google-drive/googleDriveAuthWrite';
 
 export const useCurrentUser = () => {
-  const [user, setUser] = useState<User | null>(null);
+  // Start from the user Firebase already knows, so pages don't see a
+  // signed-out state for a moment after every navigation.
+  const [user, setUser] = useState<User | null>(() => auth.currentUser);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {

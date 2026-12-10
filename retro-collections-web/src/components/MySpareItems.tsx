@@ -2,6 +2,7 @@ import { useState } from 'react';
 import MyItemsList from './MyItemsList';
 import NewItem from './NewItem';
 import ItemsFilters from './ItemsFilters';
+import LinkedItemModal from './LinkedItemModal';
 import type { User } from 'firebase/auth/web-extension';
 
 function MySpareItems({
@@ -18,6 +19,7 @@ function MySpareItems({
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-6 gap-6">
+      <LinkedItemModal userId={user.uid} isPublicItem={isPublicItem} owner />
       {/* Left column: NewItem and future filters */}
       <div className="md:col-span-2 space-y-6">
         <NewItem userId={user.uid} isPublicItem={isPublicItem} />

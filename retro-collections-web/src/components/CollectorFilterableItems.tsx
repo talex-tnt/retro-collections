@@ -4,6 +4,9 @@ import ItemsFilters from './ItemsFilters';
 import type { Collection } from '../api/firestore/services/misc/userCollections';
 import { useGetUserCollectionQuery } from '../api/firestore/firestoreApi';
 import { useParams } from 'react-router-dom';
+import CopyLinkButton from './CopyLinkButton';
+import LinkedItemModal from './LinkedItemModal';
+import { collectionLinkPath } from '../utils/itemLinks';
 
 function CollectorFilterableItems({ userId }: { userId?: string }) {
   const [itemNameClientFilter, setItemNameClientFilter] = useState('');
@@ -22,9 +25,29 @@ function CollectorFilterableItems({ userId }: { userId?: string }) {
 
   return (
     <>
-      {collectionId && collection?.description && (
-        <div className="flex flex-col p-0 px-2">
-          <p className="text-sm opacity-70 mt-1">{collection.description}</p>
+      {userId && (
+        <LinkedItemModal
+          userId={userId}
+          isPublicItem
+          collectionId={collectionId}
+          owner={false}
+        />
+      )}
+      {collectionId && (
+        <div className="flex items-start gap-2 px-2">
+          <p className="flex-1 text-sm opacity-70 mt-1">
+            {collection?.description}
+          </p>
+          {userId && (
+            <CopyLinkButton
+              label="Copy link to this collection"
+              path={collectionLinkPath({
+                userId,
+                isPublic: true,
+                collectionId,
+              })}
+            />
+          )}
         </div>
       )}
       <div className="grid grid-cols-1 md:grid-cols-6 gap-6">

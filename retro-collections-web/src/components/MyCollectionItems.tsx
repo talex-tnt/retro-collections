@@ -6,6 +6,9 @@ import ItemsFilters from './ItemsFilters';
 import type { User } from 'firebase/auth/web-extension';
 import type { Collection } from '../api/firestore/services/misc/userCollections';
 import { useGetUserCollectionQuery } from '../api/firestore/firestoreApi';
+import CopyLinkButton from './CopyLinkButton';
+import LinkedItemModal from './LinkedItemModal';
+import { collectionLinkPath } from '../utils/itemLinks';
 
 function MyCollectionItems({
   user,
@@ -30,11 +33,27 @@ function MyCollectionItems({
 
   return (
     <div className="space-y-6">
-      {collection?.description && (
-        <div className="flex flex-col p-0 px-8">
-          <p className="text-sm opacity-70 mt-1">{collection.description}</p>
-        </div>
-      )}
+      <LinkedItemModal
+        userId={user.uid}
+        isPublicItem={isPublicCollection}
+        collectionId={collectionId}
+        owner
+      />
+      <div className="flex items-start gap-2 px-8">
+        <p className="flex-1 text-sm opacity-70 mt-1">
+          {collection?.description}
+        </p>
+        {collectionId && (
+          <CopyLinkButton
+            label="Copy link to this collection"
+            path={collectionLinkPath({
+              userId: user.uid,
+              isPublic: isPublicCollection,
+              collectionId,
+            })}
+          />
+        )}
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-6 gap-6">
         {/* Left column: NewItem and filters */}
