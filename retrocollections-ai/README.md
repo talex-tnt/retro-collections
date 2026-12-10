@@ -38,6 +38,12 @@ Any other item of the collection can be fixed the same way: **Fix a saved item**
 
 The item search (home page and the assistant's `find_similar_items`) tolerates partial words, typos ("zelad"), accents, words written together ("supermario") and abbreviations ("re zero" = Resident Evil Zero).
 
+### Images and website links
+
+Search results, the drafts list and the chat's **Open** buttons show the item's preview. A saved draft without local photos shows the photos of its Drive folder (preview first, marked ★), read-only. The server reads them from Drive (`GET /api/drive/thumb/:id?size=160|480|1600`, `GET /api/drafts/:id/drive-photos`), resizes them without metadata and caches them in `data/cache/thumbs/` (kept 30 days after the last view, counted in `DATA_MAX_MB` and emptied first when space runs out).
+
+**Open on Retro Collections ↗** opens the item on the website (`<SITE_URL>/#/item/<uid>/<public|private>/<collectionId|spare>/<itemId>`): the owner lands on the collection with the item open, others on the collector's page (public items only). The assistant gives the same link (`websiteLink`) when asked to show an item on the website.
+
 Tag ids are case sensitive in Firestore, so tags are matched to the owner's existing ones ignoring case and saved with their spelling ("en" becomes "EN"); new tags are lowercase.
 
 ### Disk usage and cleanup
@@ -46,8 +52,8 @@ Everything the service stores lives in `data/` (drafts with their photos, Claude
 
 - **saved drafts** are deleted `ACCEPTED_KEEP_DAYS` (default 3) after Accept: their photos are on Drive by then;
 - **unsaved drafts** nobody touched for `DRAFT_KEEP_DAYS` (default 30) are deleted, empty ones (no photos, no chat) after a day;
-- each deleted draft takes its Claude transcript with it; transcripts without a draft, Claude Code logs, caches and config backups older than 7 days go too;
-- **`DATA_MAX_MB`** (default 2048) caps `data/`: above 90% the oldest saved drafts are deleted early, and when it's full new photos are refused (HTTP 507) until you save or delete drafts. Unsaved drafts are never deleted to make room.
+- each deleted draft takes its Claude transcript with it; transcripts without a draft, Claude Code logs, caches and config backups older than 7 days go too, Drive thumbnails 30 days after their last view;
+- **`DATA_MAX_MB`** (default 2048) caps `data/`: above 90% the thumbnail cache is emptied and the oldest saved drafts are deleted early, and when it's full new photos are refused (HTTP 507) until you save or delete drafts. Unsaved drafts are never deleted to make room.
 
 Deleting a draft from the UI removes its photos and transcript immediately. The footer shows the space used.
 

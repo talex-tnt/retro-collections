@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { api, hasUnsavedChanges, itemLink, type Draft, type Status } from './api';
+import { api, hasUnsavedChanges, siteItemLink, type Draft, type Status } from './api';
 import { goTo } from './App';
 import Chat from './Chat';
 import DraftPanel from './DraftPanel';
@@ -148,8 +148,13 @@ export default function DraftView({ draftId, status }: { draftId: string; status
             <span className="badge badge-success">Saved to the collection</span>
           )}
           {status && (
-            <a className="btn btn-sm btn-primary" href={itemLink(status.siteUrl)}>
-              Open the collection
+            <a
+              className="btn btn-sm btn-primary"
+              href={siteItemLink(status.siteUrl, draft.accept.itemPath)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open on Retro Collections ↗
             </a>
           )}
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => goTo(null)}>

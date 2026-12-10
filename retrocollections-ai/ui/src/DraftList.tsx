@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { api, type DraftSummary, type ItemSummary, type Status } from './api';
+import { api, driveThumbUrl, type DraftSummary, type ItemSummary, type Status } from './api';
 import { goTo } from './App';
 import { enqueue, removeDraftJobs } from './uploadQueue';
 import { useLiveDrafts } from './useLiveDrafts';
@@ -70,13 +70,25 @@ function FixItem({ model }: { model: string }) {
               <li key={item.path}>
                 <button
                   type="button"
-                  className="w-full text-left py-2 hover:bg-base-200 rounded px-1"
+                  className="w-full flex items-center gap-3 text-left py-2 hover:bg-base-200 rounded px-1"
                   onClick={() => open(item)}
                 >
-                  <div className="font-medium text-sm">{item.name}</div>
-                  <div className="text-xs opacity-60">
-                    {item.collectionName ?? ''}
-                    {item.tags.length ? ` · ${item.tags.join(', ')}` : ''}
+                  {item.previewId ? (
+                    <img
+                      src={driveThumbUrl(item.previewId)}
+                      alt=""
+                      loading="lazy"
+                      className="h-14 w-14 object-cover rounded-lg shrink-0 bg-base-300"
+                    />
+                  ) : (
+                    <div className="h-14 w-14 rounded-lg bg-base-300 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm">{item.name}</div>
+                    <div className="text-xs opacity-60">
+                      {item.collectionName ?? ''}
+                      {item.tags.length ? ` · ${item.tags.join(', ')}` : ''}
+                    </div>
                   </div>
                 </button>
               </li>
@@ -195,11 +207,15 @@ export default function DraftList({ status }: { status: Status | null }) {
               onClick={() => goTo(draft.id)}
               className="flex-1 min-w-0 flex items-center gap-3 p-2 text-left"
             >
-              {draft.previewPhotoId ? (
+              {draft.previewPhotoId || draft.drivePreviewId ? (
                 <img
-                  src={`/api/drafts/${draft.id}/photos/${draft.previewPhotoId}?variant=thumb`}
+                  src={
+                    draft.previewPhotoId
+                      ? `/api/drafts/${draft.id}/photos/${draft.previewPhotoId}?variant=thumb`
+                      : driveThumbUrl(draft.drivePreviewId!)
+                  }
                   alt=""
-                  className="h-14 w-14 object-cover rounded-lg shrink-0"
+                  className="h-14 w-14 object-cover rounded-lg shrink-0 bg-base-300"
                 />
               ) : (
                 <div className="h-14 w-14 rounded-lg bg-base-300 shrink-0" />

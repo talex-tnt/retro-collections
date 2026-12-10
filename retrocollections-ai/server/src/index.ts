@@ -33,6 +33,8 @@ import {
   type Draft,
 } from './drafts.js';
 import { getSignedInUser } from './firebase.js';
+import { siteItemLink } from './links.js';
+import { folderPhotos, getThumbnail, isDriveId } from './thumbs.js';
 import { ensureSpaceFor, removeDraft, startHousekeeping, StorageFullError, storageStatus } from './housekeeping.js';
 import { ingestPhoto, normalizeCrop, renderPhoto, type Rotation } from './images.js';
 
@@ -83,6 +85,8 @@ const summary = (draft: Draft) => ({
   collection: draft.collection?.name ?? null,
   updatedAt: draft.updatedAt,
   itemPath: draft.accept.itemPath,
+  // Drafts of saved items opened from the collection have no local photos.
+  drivePreviewId: draft.photos.length === 0 ? (draft.accept.previewId ?? null) : null,
 });
 
 // --- Health and status --------------------------------------------------
@@ -180,6 +184,19 @@ app.get(
   })
 );
 
+// Small copies of Drive photos (read-only, cached): see thumbs.ts.
+app.get(
+  '/api/drive/thumb/:id',
+  route(async (req, res) => {
+    const id = String(req.params.id);
+    if (!isDriveId(id)) return res.status(400).json({ error: 'Invalid file id.' });
+    const image = await getThumbnail(id, Number(req.query.size) || 160);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.send(image);
+  })
+);
+
 app.post(
   '/api/drive/connect',
   route(async (req, res) => {
@@ -207,6 +224,8 @@ app.get(
         name: item.name,
         tags: item.tags,
         collectionName: item.collectionId ? (names.get(item.collectionId) ?? null) : null,
+        previewId: item.previewImage?.id ?? null,
+        siteLink: siteItemLink(item.path),
         createdAt: item.createdAt ?? null,
       }))
     );
@@ -405,6 +424,17 @@ app.post(
     await addMessage(draft.id, { role: 'user', text, photoIds: unseen });
     void runTurn(draft.id, text);
     res.status(202).json({ ok: true });
+  })
+);
+
+// Photos of a saved item in its Drive folder (preview first).
+app.get(
+  '/api/drafts/:id/drive-photos',
+  route(async (req, res) => {
+    const draft = await loadDraft(req, res);
+    if (!draft) return;
+    if (!draft.accept.folderId) return res.json([]);
+    res.json(await folderPhotos(draft.accept.folderId, draft.accept.previewId));
   })
 );
 

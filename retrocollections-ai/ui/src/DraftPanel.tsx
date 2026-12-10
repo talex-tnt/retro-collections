@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { api, photoUrl, type CollectionInfo, type Draft, type DraftPhoto, type TagInfo } from './api';
+import { api, driveThumbUrl, photoUrl, type CollectionInfo, type Draft, type DraftPhoto, type TagInfo } from './api';
 import CropEditor from './CropEditor';
 import FolderPicker from './FolderPicker';
 import TagBadge from './TagBadge';
@@ -272,6 +272,46 @@ function UploadCard({ job }: { job: UploadJob & { url: string } }) {
   );
 }
 
+/** Photos of a saved item in its Drive folder (read-only), for drafts opened from the collection. */
+function DrivePhotos({ draft }: { draft: Draft }) {
+  const [photos, setPhotos] = useState<Array<{ id: string; name: string }> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .drivePhotos(draft.id)
+      .then(setPhotos)
+      .catch((err: Error) => setError(err.message));
+  }, [draft.id]);
+
+  if (error) return <p className="text-xs text-error">Could not read the Drive folder: {error}</p>;
+  if (!photos) return <span className="loading loading-spinner loading-sm" />;
+  if (photos.length === 0) return <p className="text-xs opacity-60">No photos in the Drive folder.</p>;
+  return (
+    <div className="space-y-1">
+      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+        {photos.map((photo) => (
+          <a
+            key={photo.id}
+            href={driveThumbUrl(photo.id, 1600)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block aspect-square bg-base-300 rounded-lg overflow-hidden relative"
+            title={photo.name}
+          >
+            <img src={driveThumbUrl(photo.id, 480)} alt={photo.name} loading="lazy" className="w-full h-full object-cover" />
+            {photo.id === draft.accept.previewId && (
+              <span className="badge badge-xs badge-warning absolute top-1 left-1">★</span>
+            )}
+          </a>
+        ))}
+      </div>
+      <p className="text-[11px] opacity-60">
+        On Drive, in "{draft.accept.folderName}" (read-only here; the assistant can look at them).
+      </p>
+    </div>
+  );
+}
+
 export default function DraftPanel({ draft, locked, onError }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pickingFolder, setPickingFolder] = useState(false);
@@ -310,12 +350,10 @@ export default function DraftPanel({ draft, locked, onError }: Props) {
             </label>
           )}
         </div>
-        {draft.photos.length === 0 && uploads.length === 0 ? (
-          <p className="text-xs opacity-60">
-            {draft.status === 'accepted' && draft.accept.folderName
-              ? `The photos are in the Drive folder "${draft.accept.folderName}"; the assistant can look at them.`
-              : 'No photos.'}
-          </p>
+        {draft.photos.length === 0 && uploads.length === 0 && draft.status === 'accepted' && draft.accept.folderId ? (
+          <DrivePhotos draft={draft} />
+        ) : draft.photos.length === 0 && uploads.length === 0 ? (
+          <p className="text-xs opacity-60">No photos.</p>
         ) : (
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
             {draft.photos.map((photo) => (

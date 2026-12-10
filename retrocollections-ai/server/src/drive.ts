@@ -195,6 +195,9 @@ export const uploadFile = async ({
   return (await response.json()) as { id: string; name: string; mimeType: string };
 };
 
+/** GET on the Drive API (path relative to /drive/v3), as JSON. */
+export const driveFetchJson = async <T>(apiPath: string) => (await (await driveFetch(`${DRIVE_API}${apiPath}`)).json()) as T;
+
 /** Downloads a file's content (read-only). */
 export const downloadFile = async (id: string) => {
   const response = await driveFetch(`${DRIVE_API}/files/${encodeURIComponent(id)}?alt=media`);

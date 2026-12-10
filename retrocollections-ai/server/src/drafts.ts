@@ -36,7 +36,7 @@ export interface ChatMessage {
   at: number;
   photoIds?: string[];
   /** A button in the chat that opens another draft (e.g. an item found by the assistant). */
-  link?: { draftId: string; label: string };
+  link?: { draftId: string; label: string; previewId?: string };
 }
 
 export interface DraftCollection {

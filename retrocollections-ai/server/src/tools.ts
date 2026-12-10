@@ -4,6 +4,7 @@ import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 
 import { openItemDraft } from './accept.js';
+import { siteItemLink } from './links.js';
 import { canonicalTags, findSimilarItems, listCollections, listTags } from './collection.js';
 import { config } from './config.js';
 import { downloadFile, folderPath, getEntry, listChildren, FOLDER_MIME } from './drive.js';
@@ -72,6 +73,7 @@ export const describeDraft = (draft: Draft) => ({
         savedInCollection: true,
         unsavedChanges: hasUnsavedChanges(draft),
         note: SAVED_ONLY_TEXT + ' Changes go live when the owner presses "Save changes".',
+        websiteLink: siteItemLink(draft.accept.itemPath),
       }
     : {}),
   title: draft.title,
@@ -315,6 +317,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
               }
               result.push({
                 itemId: item.id,
+                websiteLink: siteItemLink(item.path),
                 name: item.name,
                 description: item.description,
                 tags: item.tags,
@@ -338,7 +341,7 @@ export const createDraftTools = (draftId: string, onActivity: (text: string) => 
             await addMessage(draftId, {
               role: 'activity',
               text: `Open "${opened.title}"`,
-              link: { draftId: opened.id, label: opened.title },
+              link: { draftId: opened.id, label: opened.title, previewId: opened.accept.previewId },
             });
             return text(`A button to open "${opened.title}" is now in the chat.`);
           })

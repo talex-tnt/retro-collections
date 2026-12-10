@@ -1,9 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { api, type Draft, type Status } from './api';
+import { api, driveThumbUrl, type Draft, type Status } from './api';
 import { goTo } from './App';
 import ClaudeTokenRenew from './ClaudeTokenRenew';
 import { waitForDraft } from './uploadQueue';
+
+/** Text with its http(s) URLs as links (e.g. the assistant's links to the website). */
+function Linkified({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s)\]>"']+)/g);
+  return (
+    <>
+      {parts.map((part, index) =>
+        index % 2 === 1 ? (
+          <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="link break-all">
+            {part}
+          </a>
+        ) : (
+          part
+        )
+      )}
+    </>
+  );
+}
 
 export default function Chat({
   draft,
@@ -81,10 +99,17 @@ export default function Chat({
         )}
         {draft.messages.map((message) => {
           if (message.link) {
-            const { draftId, label } = message.link;
+            const { draftId, label, previewId } = message.link;
             return (
               <div key={message.id} className="pl-1">
-                <button type="button" className="btn btn-sm btn-outline btn-primary" onClick={() => goTo(draftId)}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-primary h-auto min-h-0 py-1 gap-2"
+                  onClick={() => goTo(draftId)}
+                >
+                  {previewId && (
+                    <img src={driveThumbUrl(previewId)} alt="" className="h-10 w-10 object-cover rounded" />
+                  )}
                   Open “{label}” →
                 </button>
               </div>
@@ -105,7 +130,7 @@ export default function Chat({
                   mine ? 'chat-bubble-primary' : message.role === 'error' ? 'chat-bubble-error' : ''
                 }`}
               >
-                {message.text || (mine ? '(no text)' : '')}
+                {message.text ? <Linkified text={message.text} /> : mine ? '(no text)' : ''}
                 {message.role === 'error' && /Renew Claude token/.test(message.text) && (
                   <div className="mt-2 text-base-content bg-base-100 rounded p-2">
                     <ClaudeTokenRenew />

@@ -27,7 +27,7 @@ export interface ChatMessage {
   at: number;
   photoIds?: string[];
   /** A button in the chat that opens another draft (e.g. an item found by the assistant). */
-  link?: { draftId: string; label: string };
+  link?: { draftId: string; label: string; previewId?: string };
 }
 
 export interface DraftCollection {
@@ -65,6 +65,7 @@ export interface Draft {
     itemPath?: string;
     folderId?: string;
     folderName?: string;
+    previewId?: string;
     uploaded?: string[];
     error?: string;
     completedAt?: number;
@@ -92,6 +93,8 @@ export interface DraftSummary {
   previewPhotoId: string | null;
   collection: string | null;
   updatedAt: number;
+  /** Preview on Drive, for drafts of saved items without local photos. */
+  drivePreviewId: string | null;
 }
 
 export interface Status {
@@ -116,6 +119,8 @@ export interface ItemSummary {
   tags: string[];
   collectionName: string | null;
   createdAt: string | null;
+  previewId: string | null;
+  siteLink: string | null;
 }
 
 export interface TagInfo {
@@ -173,6 +178,7 @@ export const api = {
   accept: (id: string) => request<Draft>(`/api/drafts/${id}/accept`, json('POST')),
   items: (q: string) => request<ItemSummary[]>(`/api/items?q=${encodeURIComponent(q)}`),
   draftFromItem: (path: string, model?: string) => request<Draft>('/api/drafts/from-item', json('POST', { path, model })),
+  drivePhotos: (id: string) => request<Array<{ id: string; name: string }>>(`/api/drafts/${id}/drive-photos`),
   saveChanges: (id: string) => request<Draft>(`/api/drafts/${id}/save-changes`, json('POST')),
   collections: (refresh = false) => request<CollectionInfo[]>(`/api/collections${refresh ? '?refresh=1' : ''}`),
   tags: () => request<TagInfo[]>('/api/tags'),
@@ -190,5 +196,19 @@ export const photoUrl = (draft: Draft, photo: DraftPhoto, variant: 'thumb' | 'ed
     photo.crop ? Object.values(photo.crop).map((n) => n.toFixed(4)).join('-') : 'n'
   }`;
 
-/** Link to the item on the website (opens the collection page). */
-export const itemLink = (siteUrl: string) => `${siteUrl.replace(/\/$/, '')}/#/my-collectibles`;
+/** Small copy of a Drive photo, served (and cached) by the Pi. */
+export const driveThumbUrl = (fileId: string, size: 160 | 480 | 1600 = 160) =>
+  `/api/drive/thumb/${encodeURIComponent(fileId)}?size=${size}`;
+
+/**
+ * Link to a saved item on the website: its collection with the item's details
+ * open (retro-collections-web/src/utils/itemLinks.ts; server: links.ts).
+ */
+export const siteItemLink = (siteUrl: string, itemPath: string | undefined) => {
+  const match = itemPath?.match(
+    /^main\/data\/[^/]+\/(public|private)\/users\/([^/]+)\/(?:collections\/([^/]+)\/)?items\/([^/]+)$/
+  );
+  if (!match) return `${siteUrl.replace(/\/$/, '')}/#/my-collectibles`;
+  const [, visibility, userId, collectionId, itemId] = match;
+  return `${siteUrl.replace(/\/$/, '')}/#/item/${userId}/${visibility}/${collectionId ?? 'spare'}/${itemId}`;
+};

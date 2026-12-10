@@ -88,6 +88,8 @@ const acceptedAt = (draft: Draft) => Math.max(draft.accept.completedAt ?? 0, dra
 
 /** Removes saved drafts, oldest first, until DATA_DIR is under `targetBytes`. */
 const freeSpace = async (targetBytes: number) => {
+  // The thumbnail cache goes first: it can always be rebuilt.
+  await rm(path.join(config.dataDir, 'cache'), { recursive: true, force: true });
   const saved = (await listDrafts())
     .filter((draft) => draft.status === 'accepted')
     .sort((a, b) => acceptedAt(a) - acceptedAt(b));
@@ -148,6 +150,9 @@ export const runHousekeeping = async () => {
   } catch {
     // no transcripts yet
   }
+
+  // Thumbnails of Drive photos not shown for a month.
+  await pruneOlderThan(path.join(config.dataDir, 'cache'), 30 * DAY);
 
   // Claude Code's own logs, caches and config backups.
   await pruneOlderThan(path.join(claudeHome(), '.cache'), 7 * DAY);
